@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
@@ -151,16 +151,27 @@ function ConsultationContent() {
         }
     }, [user?.id, queryPatientId]);
 
-    // All patients merged: Supabase first, then local
-    const allPatients: AnyPatient[] = [...dbPatients, ...localPatients];
+    // All patients merged and deduplicated by unique ID (database records take priority)
+    const allPatients: AnyPatient[] = useMemo(() => {
+        const map = new Map<string, AnyPatient>();
+        for (const p of localPatients) {
+            if (p && p.id) map.set(p.id, p);
+        }
+        for (const p of dbPatients) {
+            if (p && p.id) map.set(p.id, p);
+        }
+        return Array.from(map.values());
+    }, [dbPatients, localPatients]);
 
     // Filtered by search
-    const filteredPatients = search.trim()
-        ? allPatients.filter((p) =>
-              p.name.toLowerCase().includes(search.trim().toLowerCase()) ||
-              p.id.toLowerCase().includes(search.trim().toLowerCase())
-          )
-        : allPatients;
+    const filteredPatients = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (!q) return allPatients;
+        return allPatients.filter((p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.id.toLowerCase().includes(q)
+        );
+    }, [allPatients, search]);
 
     // ── Voice recording ───────────────────────────────────────────────────────
 
