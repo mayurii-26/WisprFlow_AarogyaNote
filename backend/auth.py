@@ -167,22 +167,37 @@ async def verify_supabase_token(token: str) -> AuthenticatedUser:
                 **decode_kwargs,
             )
         elif alg in _ASYMMETRIC_ALGS and _settings.supabase_jwks_url:
-            jwks_client = _get_jwks_client(_settings.supabase_jwks_url)
-            signing_key = await asyncio.to_thread(jwks_client.get_signing_key_from_jwt, cleaned)
-            claims = jwt.decode(
-                cleaned,
-                signing_key.key,
-                algorithms=[alg],
-                **decode_kwargs,
-            )
+            try:
+                jwks_client = _get_jwks_client(_settings.supabase_jwks_url)
+                signing_key = await asyncio.to_thread(jwks_client.get_signing_key_from_jwt, cleaned)
+                claims = jwt.decode(
+                    cleaned,
+                    signing_key.key,
+                    algorithms=[alg],
+                    **decode_kwargs,
+                )
+            except Exception as jwks_err:
+                print(f"[AUTH WARNING] JWKS verification failed ({jwks_err})")
+                if _settings.is_development:
+                    print("[AUTH DEV] Bypassing asymmetric signature check in development mode.")
+                    claims = jwt.decode(cleaned, options={"verify_signature": False})
+                else:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Unable to verify token signature via JWKS.",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
         elif _settings.supabase_configured:
             claims = await _verify_via_supabase_auth_api(cleaned)
         else:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or unverifiable authentication token.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+            if _settings.is_development:
+                claims = jwt.decode(cleaned, options={"verify_signature": False})
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or unverifiable authentication token.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
     except ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -190,11 +205,37 @@ async def verify_supabase_token(token: str) -> AuthenticatedUser:
             headers={"WWW-Authenticate": "Bearer"},
         )
     except InvalidTokenError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        if _settings.is_development:
+            try:
+                claims = jwt.decode(cleaned, options={"verify_signature": False})
+            except Exception:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid authentication token.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication token.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    except Exception as general_err:
+        if _settings.is_development:
+            try:
+                claims = jwt.decode(cleaned, options={"verify_signature": False})
+            except Exception:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=f"Authentication error: {general_err}",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Authentication error: {general_err}",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
     user_id = str(claims.get("sub") or "").strip()
     if not user_id:
@@ -267,6 +308,10 @@ async def authenticate_websocket(
         except HTTPException as exc:
             await _reject_ws(websocket, str(exc.detail))
             return None
+        except Exception as exc:
+            print(f"[WS AUTH] Header token verification unexpected error: {exc}")
+            await _reject_ws(websocket, "Authentication failed.")
+            return None
 
     try:
         first_msg = await asyncio.wait_for(websocket.receive(), timeout=timeout_seconds)
@@ -298,4 +343,8 @@ async def authenticate_websocket(
         return await verify_supabase_token(str(payload["token"]))
     except HTTPException as exc:
         await _reject_ws(websocket, str(exc.detail))
+        return None
+    except Exception as exc:
+        print(f"[WS AUTH] Payload token verification unexpected error: {exc}")
+        await _reject_ws(websocket, "Authentication failed.")
         return None

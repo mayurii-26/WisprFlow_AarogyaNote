@@ -121,7 +121,7 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
                             }
                         }
                     } else if (data.type === "complete") {
-                        const finalTxt = data.transcript?.trim() || "";
+                        const finalTxt = data.transcript?.trim() || data.full_transcript?.trim() || "";
                         if (finalTxt && emittedSegmentsRef.current.length === 0) {
                             emittedSegmentsRef.current.push(finalTxt);
                             lastEmittedTextRef.current = finalTxt;
@@ -195,4 +195,3 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
         stopListening,
     };
 }
-

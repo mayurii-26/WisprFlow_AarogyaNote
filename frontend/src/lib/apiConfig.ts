@@ -9,13 +9,23 @@
  *   NEXT_PUBLIC_WS_URL   – WS  base URL  (default: ws://localhost:8000)
  */
 
+function resolveLocalUrl(url: string): string {
+    const trimmed = url.replace(/\/$/, "");
+    if (typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) {
+        return trimmed.replace("//localhost:", "//127.0.0.1:").replace("//localhost/", "//127.0.0.1/");
+    }
+    return trimmed;
+}
+
 /** HTTP base URL for all backend REST API calls. */
-export const API_BASE_URL: string =
-    process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
+export const API_BASE_URL: string = resolveLocalUrl(
+    process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
+);
 
 /** WebSocket base URL for all backend WebSocket connections. */
-export const WS_BASE_URL: string =
-    process.env.NEXT_PUBLIC_WS_URL?.replace(/\/$/, "") ?? "ws://localhost:8000";
+export const WS_BASE_URL: string = resolveLocalUrl(
+    process.env.NEXT_PUBLIC_WS_URL || "ws://127.0.0.1:8000"
+);
 
 /**
  * Build an Authorization header object that includes the authenticated

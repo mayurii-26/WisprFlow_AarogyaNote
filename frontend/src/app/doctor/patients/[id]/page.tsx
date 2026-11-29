@@ -49,34 +49,61 @@ export default function PatientProfilePage() {
         try {
             const supabase = createClient();
 
-            // 1. Try user_profiles first
+            // 1. Try patients table first (by id or user_profile_id)
+            const { data: patientRow } = await supabase
+                .from("patients")
+                .select("*")
+                .or(`id.eq.${patientId},user_profile_id.eq.${patientId}`)
+                .maybeSingle();
+
+            // 2. Try user_profiles
             const { data: profileData } = await supabase
                 .from("user_profiles")
                 .select("id, name, phone, created_at")
                 .eq("id", patientId)
                 .maybeSingle();
 
-            // 2. Try patients table for extended demographics
-            const { data: patientData } = await supabase
-                .from("patients")
-                .select(
-                    "patient_code, age, gender, blood_group, allergies, chronic_conditions, medical_history"
-                )
-                .eq("user_profile_id", patientId)
-                .maybeSingle();
-
-            if (!profileData) {
+            // Strict doctor isolation: If patient belongs to another doctor, prevent access
+            if (patientRow && patientRow.primary_doctor_id && user?.id && patientRow.primary_doctor_id !== user.id) {
                 setNotFound(true);
                 setLoading(false);
                 return;
             }
 
+            if (!patientRow && !profileData) {
+                // Check doctor's local session cache as well
+                let localFound = null;
+                if (typeof window !== "undefined" && user?.id) {
+                    try {
+                        const raw = JSON.parse(localStorage.getItem(`an_local_patients_v2_${user.id}`) || "[]");
+                        localFound = raw.find((p: any) => p.id === patientId);
+                    } catch {}
+                }
+                if (localFound) {
+                    setPatient({
+                        id: localFound.id,
+                        name: localFound.name,
+                        phone: localFound.phone || null,
+                        created_at: localFound.created_at || new Date().toISOString(),
+                    });
+                    setLoading(false);
+                    return;
+                }
+                setNotFound(true);
+                setLoading(false);
+                return;
+            }
+
+            const displayName = patientRow?.full_name || profileData?.name || "Unknown Patient";
+            const phone = patientRow?.phone || profileData?.phone || null;
+            const createdAt = patientRow?.created_at || profileData?.created_at;
+
             setPatient({
-                id: profileData.id,
-                name: profileData.name || "Unknown Patient",
-                phone: profileData.phone || null,
-                created_at: profileData.created_at,
-                ...(patientData || {}),
+                id: patientId,
+                name: displayName,
+                phone: phone,
+                created_at: createdAt,
+                ...(patientRow || {}),
             });
 
             // 3. Load consultations and reports for this patient

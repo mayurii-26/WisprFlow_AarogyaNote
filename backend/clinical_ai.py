@@ -23,6 +23,8 @@ OUTPUT FORMAT: Return ONLY valid JSON with no markdown wrapping, matching this e
   "clinic_name": "DiagnoAssist Telehealth & Hospital Clinical Services",
   "document_title": "ELECTRONIC MEDICAL RECORD (EMR) — CLINICAL ENCOUNTER SUMMARY",
   "document_id": "EMR-DOC-ID",
+  "doctor_name": "Attending Doctor Name",
+  "patient_name": "Patient Full Name",
   "status": "draft",
   "encounter_type": "Synchronous Telehealth Video Consultation",
   "consultation_date": "ISO timestamp",
@@ -1568,6 +1570,8 @@ async def generate_clinical_report_ai(
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
 
+    user_prompt_content = f"PATIENT NAME: {patient_name}\nATTENDING DOCTOR: {doctor_name}\n\nCONSULTATION TRANSCRIPT:\n{clean_transcript}"
+
     # 1. Try OpenAI API first (primary provider)
     if openai_key:
         try:
@@ -1582,7 +1586,7 @@ async def generate_clinical_report_ai(
                         "model": model,
                         "messages": [
                             {"role": "system", "content": CLINICAL_SYSTEM_PROMPT},
-                            {"role": "user", "content": f"CONSULTATION TRANSCRIPT:\n{clean_transcript}"}
+                            {"role": "user", "content": user_prompt_content}
                         ],
                         "response_format": {"type": "json_object"},
                         "temperature": 0.1
@@ -1593,8 +1597,8 @@ async def generate_clinical_report_ai(
                     content = data["choices"][0]["message"]["content"]
                     parsed = json.loads(content)
                     parsed["model_used"] = model
-                    parsed.setdefault("doctor_name", doctor_name)
-                    parsed.setdefault("patient_name", patient_name)
+                    parsed["patient_name"] = patient_name if (patient_name and patient_name != "Patient") else parsed.get("patient_name", "Patient")
+                    parsed["doctor_name"] = doctor_name if (doctor_name and doctor_name != "Doctor") else parsed.get("doctor_name", "Doctor")
                     return parsed
                 else:
                     print(f"[Clinical AI] OpenAI returned {res.status_code}: {res.text[:200]}")
@@ -1605,7 +1609,7 @@ async def generate_clinical_report_ai(
     if gemini_key:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
-            prompt = f"{CLINICAL_SYSTEM_PROMPT}\n\nCONSULTATION TRANSCRIPT:\n{clean_transcript}"
+            prompt = f"{CLINICAL_SYSTEM_PROMPT}\n\n{user_prompt_content}"
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {
@@ -1620,8 +1624,8 @@ async def generate_clinical_report_ai(
                     candidate = data["candidates"][0]["content"]["parts"][0]["text"]
                     parsed = json.loads(candidate)
                     parsed["model_used"] = "gemini-1.5-flash"
-                    parsed.setdefault("doctor_name", doctor_name)
-                    parsed.setdefault("patient_name", patient_name)
+                    parsed["patient_name"] = patient_name if (patient_name and patient_name != "Patient") else parsed.get("patient_name", "Patient")
+                    parsed["doctor_name"] = doctor_name if (doctor_name and doctor_name != "Doctor") else parsed.get("doctor_name", "Doctor")
                     return parsed
         except Exception as e:
             print(f"[Clinical AI] Gemini generation error: {e}, attempting next provider")
@@ -1637,7 +1641,7 @@ async def generate_clinical_report_ai(
                         "model": "llama-3.3-70b-versatile",
                         "messages": [
                             {"role": "system", "content": CLINICAL_SYSTEM_PROMPT},
-                            {"role": "user", "content": f"CONSULTATION TRANSCRIPT:\n{clean_transcript}"}
+                            {"role": "user", "content": user_prompt_content}
                         ],
                         "response_format": {"type": "json_object"},
                         "temperature": 0.1
@@ -1648,8 +1652,8 @@ async def generate_clinical_report_ai(
                     content = data["choices"][0]["message"]["content"]
                     parsed = json.loads(content)
                     parsed["model_used"] = "groq-llama-3.3-70b-versatile"
-                    parsed.setdefault("doctor_name", doctor_name)
-                    parsed.setdefault("patient_name", patient_name)
+                    parsed["patient_name"] = patient_name if (patient_name and patient_name != "Patient") else parsed.get("patient_name", "Patient")
+                    parsed["doctor_name"] = doctor_name if (doctor_name and doctor_name != "Doctor") else parsed.get("doctor_name", "Doctor")
                     return parsed
         except Exception as e:
             print(f"[Clinical AI] Groq generation error: {e}, falling back to deterministic extractor")

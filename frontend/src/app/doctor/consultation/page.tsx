@@ -1,13 +1,14 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState, FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { useGnaniVoice } from "@/hooks/useGnaniVoice";
 import {
     generateClinicalReport,
+    getRegisteredPatients,
     getPatientsByDoctor,
-    createPatientProfile,
     saveConsultationTranscript,
     saveSessionLocally,
     type RegisteredPatient,
@@ -17,7 +18,7 @@ import {
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 type Step = "patient" | "recording" | "report";
-type VoiceState = "idle" | "connecting" | "recording" | "done" | "error";
+type VoiceState = "idle" | "connecting" | "recording" | "transcribing" | "done" | "error";
 
 /** Locally-registered patient (not yet in Supabase) */
 interface LocalPatient {
@@ -63,15 +64,24 @@ function downloadText(content: string, filename: string) {
     URL.revokeObjectURL(url);
 }
 
-function loadLocalPatients(): LocalPatient[] {
-    if (typeof window === "undefined") return [];
+function getLocalPatientsKey(docId?: string): string {
+    return docId ? `an_local_patients_v2_${docId}` : "an_local_patients_v2";
+}
+
+function loadLocalPatients(docId?: string): LocalPatient[] {
+    if (typeof window === "undefined" || !docId) return [];
     try {
-        return JSON.parse(localStorage.getItem(LOCAL_PATIENTS_KEY) || "[]");
+        const key = getLocalPatientsKey(docId);
+        return JSON.parse(localStorage.getItem(key) || "[]");
     } catch { return []; }
 }
 
-function saveLocalPatients(list: LocalPatient[]) {
-    try { localStorage.setItem(LOCAL_PATIENTS_KEY, JSON.stringify(list)); } catch { }
+function saveLocalPatients(list: LocalPatient[], docId?: string) {
+    if (typeof window === "undefined" || !docId) return;
+    try {
+        const key = getLocalPatientsKey(docId);
+        localStorage.setItem(key, JSON.stringify(list));
+    } catch { }
 }
 
 function patientDisplayName(p: AnyPatient): string {
@@ -99,14 +109,7 @@ function ConsultationContent() {
     const [patientsLoading, setPatientsLoading] = useState(false);
     const [patientsError, setPatientsError] = useState<string | null>(null);
     const [selected, setSelected] = useState<AnyPatient | null>(null);
-    const [showNewForm, setShowNewForm] = useState(false);
     const [search, setSearch] = useState("");
-
-    // New patient form
-    const [regName, setRegName] = useState("");
-    const [regAge, setRegAge] = useState("");
-    const [regGender, setRegGender] = useState("Female");
-    const [regPhone, setRegPhone] = useState("");
 
     // Recording
     const [lang, setLang] = useState<"en-IN" | "hi-IN" | "mr-IN">("en-IN");
@@ -121,13 +124,13 @@ function ConsultationContent() {
     const [isGenerating, setIsGenerating] = useState(false);
     const [genError, setGenError] = useState<string | null>(null);
 
-    // ── Load patients from Supabase (scoped to this doctor) ──────────────────
+    // ── Load all registered patients from Supabase ────────────────────────────
 
     useEffect(() => {
         if (!user?.id) return;
         setPatientsLoading(true);
         setPatientsError(null);
-        getPatientsByDoctor(user.id)
+        getRegisteredPatients(user.id)
             .then((data) => {
                 setDbPatients(data);
                 // If URL carries a patient_id, pre-select if found
@@ -136,11 +139,16 @@ function ConsultationContent() {
                     if (found) setSelected(found);
                 }
             })
-            .catch(() => setPatientsError("Could not load patients. Check connection."))
+            .catch(() => setPatientsError("Could not load registered patients. Check connection."))
             .finally(() => setPatientsLoading(false));
 
-        // Load locally-registered patients from localStorage
-        setLocalPatients(loadLocalPatients());
+        // Load locally-registered patients scoped to this doctor
+        const localList = loadLocalPatients(user.id);
+        setLocalPatients(localList);
+        if (queryPatientId) {
+            const foundLocal = localList.find((p) => p.id === queryPatientId);
+            if (foundLocal) setSelected(foundLocal);
+        }
     }, [user?.id, queryPatientId]);
 
     // All patients merged: Supabase first, then local
@@ -158,7 +166,13 @@ function ConsultationContent() {
 
     const handleTranscript = useCallback((text: string) => {
         if (!text.trim()) return;
-        setTranscript((prev) => (prev ? `${prev}\n${text.trim()}` : text.trim()));
+        setTranscript((prev) => {
+            const trimmed = text.trim();
+            if (!prev) return trimmed;
+            if (prev.includes(trimmed)) return prev;
+            return `${prev}\n${trimmed}`;
+        });
+        setVoiceState("done");
     }, []);
 
     const { isListening, interimText, error: sttError, startListening, stopListening } =
@@ -169,6 +183,9 @@ function ConsultationContent() {
         });
 
     useEffect(() => { if (isListening) setVoiceState("recording"); }, [isListening]);
+    useEffect(() => {
+        if (interimText === "Transcribing...") setVoiceState("transcribing");
+    }, [interimText]);
     useEffect(() => { if (sttError) setVoiceState("error"); }, [sttError]);
 
     useEffect(() => {
@@ -182,52 +199,15 @@ function ConsultationContent() {
 
     // ── Handlers ──────────────────────────────────────────────────────────────
 
-    const handleRegisterPatient = async (e: FormEvent) => {
-        e.preventDefault();
-        const ageNum = Number(regAge);
-        if (!regName.trim() || Number.isNaN(ageNum) || ageNum <= 0) return;
-
-        // Try to persist to Supabase first
-        const saved = await createPatientProfile({
-            name: regName.trim(),
-            phone: regPhone.trim() || undefined,
-            age: ageNum,
-            gender: regGender,
-            doctorId: user?.id || "",
-        });
-
-        if (saved) {
-            // Saved to DB — add to dbPatients list so it appears as a real patient
-            setDbPatients((prev) => [saved, ...prev]);
-            setSelected(saved);
-        } else {
-            // Fallback: local session only
-            const created: LocalPatient = {
-                _local: true,
-                id: `LOCAL-${Date.now().toString().slice(-6)}`,
-                name: regName.trim(),
-                age: ageNum,
-                gender: regGender,
-                phone: regPhone.trim() || "—",
-            };
-            const updated = [created, ...localPatients];
-            setLocalPatients(updated);
-            saveLocalPatients(updated);
-            setSelected(created);
-        }
-
-        setShowNewForm(false);
-        setRegName(""); setRegAge(""); setRegPhone(""); setRegGender("Female");
-    };
-
     const handleStartRecording = async () => {
         setVoiceState("connecting");
+        setTranscript("");
         await startListening(lang);
     };
 
     const handleStopRecording = () => {
+        setVoiceState("transcribing");
         stopListening();
-        setVoiceState("done");
     };
 
     const handleGenerateReport = async () => {
@@ -248,8 +228,8 @@ function ConsultationContent() {
         };
 
         // Save transcript to Supabase regardless of AI report outcome
-        if (user?.id && patientId) {
-            saveConsultationTranscript(roomId, user.id, patientId, transcript, recordingSecs)
+        if (user?.id) {
+            saveConsultationTranscript(roomId, user.id, selected.id || "", transcript, recordingSecs, selected.name)
                 .catch(() => {});
         }
 
@@ -263,6 +243,8 @@ function ConsultationContent() {
                 doctorName: clinicianName,
             });
             if (res.success && res.report) {
+                if (selected.name) res.report.patient_name = selected.name;
+                if (clinicianName) res.report.doctor_name = clinicianName;
                 sessionRecord.report = res.report;
                 saveSessionLocally(sessionRecord);
                 setReport(res.report);
@@ -331,7 +313,7 @@ function ConsultationContent() {
                     New Consultation
                 </h1>
                 <p style={{ margin: "4px 0 0", color: "var(--an-muted)", fontSize: "0.9rem" }}>
-                    {step === "patient" && "Select or register a patient to begin."}
+                    {step === "patient" && "Select an existing registered patient to begin consultation."}
                     {step === "recording" && `Recording consultation for ${selected?.name}.`}
                     {step === "report" && "Consultation complete — download the report or transcript."}
                 </p>
@@ -342,138 +324,146 @@ function ConsultationContent() {
 
             {/* ── Step 1: Patient ── */}
             {step === "patient" && (
-                <div style={{ maxWidth: "520px" }}>
+                <div style={{ maxWidth: "560px" }}>
                     <div style={cardStyle}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-                            <h2 style={cardTitleStyle}>Patient</h2>
-                            <button
-                                type="button"
-                                style={ghostBtnStyle}
-                                onClick={() => { setShowNewForm((v) => !v); setSearch(""); }}
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px", flexWrap: "wrap", gap: "8px" }}>
+                            <div>
+                                <h2 style={cardTitleStyle}>Select Registered Patient</h2>
+                                <p style={{ margin: "3px 0 0", color: "var(--an-muted)", fontSize: "0.82rem" }}>
+                                    Patients must be added in the Patient Directory before consultation
+                                </p>
+                            </div>
+                            <Link
+                                href="/doctor/patients"
+                                style={{
+                                    fontSize: "0.82rem",
+                                    color: "var(--an-forest)",
+                                    textDecoration: "none",
+                                    fontWeight: 600,
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    padding: "5px 10px",
+                                    borderRadius: "var(--an-radius-sm)",
+                                    border: "1px dashed var(--an-border)",
+                                    background: "rgba(26, 77, 46, 0.04)",
+                                }}
                             >
-                                {showNewForm ? "Cancel" : "+ New Patient"}
-                            </button>
+                                + Add Patient in Directory →
+                            </Link>
                         </div>
 
-                        {showNewForm ? (
-                            /* ── New patient form ── */
-                            <form onSubmit={handleRegisterPatient} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                                <input
-                                    className="an-input"
-                                    type="text"
-                                    placeholder="Full name *"
-                                    value={regName}
-                                    onChange={(e) => setRegName(e.target.value)}
-                                    required
-                                    autoFocus
-                                />
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                                    <input
-                                        className="an-input"
-                                        type="number"
-                                        placeholder="Age *"
-                                        min={1}
-                                        max={125}
-                                        value={regAge}
-                                        onChange={(e) => setRegAge(e.target.value)}
-                                        required
-                                    />
-                                    <select
-                                        className="an-select"
-                                        value={regGender}
-                                        onChange={(e) => setRegGender(e.target.value)}
-                                    >
-                                        <option value="Female">Female</option>
-                                        <option value="Male">Male</option>
-                                        <option value="Other">Other</option>
-                                    </select>
-                                </div>
-                                <input
-                                    className="an-input"
-                                    type="text"
-                                    placeholder="Phone (optional)"
-                                    value={regPhone}
-                                    onChange={(e) => setRegPhone(e.target.value)}
-                                />
-                                <p style={{ margin: "2px 0 0", fontSize: "0.76rem", color: "var(--an-muted)" }}>
-                                    Patient will be registered locally for this session.
+                        {patientsLoading ? (
+                            <div style={{ color: "var(--an-muted)", fontSize: "0.86rem", padding: "24px 0", textAlign: "center" }}>
+                                Loading registered patients…
+                            </div>
+                        ) : patientsError ? (
+                            <div style={{ color: "var(--an-error)", fontSize: "0.84rem", marginBottom: "10px" }}>
+                                {patientsError}
+                            </div>
+                        ) : allPatients.length === 0 ? (
+                            <div style={{ textAlign: "center", padding: "28px 16px", color: "var(--an-muted)" }}>
+                                <p style={{ margin: "0 0 14px", fontSize: "0.88rem" }}>
+                                    No registered patients found. Go to the Patient Directory to add a patient.
                                 </p>
-                                <button type="submit" className="an-btn-primary" style={{ marginTop: "2px" }}>
-                                    Register & Continue
-                                </button>
-                            </form>
+                                <Link
+                                    href="/doctor/patients"
+                                    className="an-btn-primary"
+                                    style={{ display: "inline-block", fontSize: "0.82rem", padding: "8px 16px" }}
+                                >
+                                    Go to Patient Directory →
+                                </Link>
+                            </div>
                         ) : (
-                            /* ── Existing patient selector ── */
                             <>
-                                {patientsLoading ? (
-                                    <div style={{ color: "var(--an-muted)", fontSize: "0.86rem", padding: "12px 0" }}>
-                                        Loading your patients…
-                                    </div>
-                                ) : patientsError ? (
-                                    <div style={{ color: "var(--an-error)", fontSize: "0.84rem", marginBottom: "10px" }}>
-                                        {patientsError}
-                                    </div>
-                                ) : allPatients.length === 0 ? (
-                                    <div style={{ color: "var(--an-muted)", fontSize: "0.86rem", padding: "12px 0 8px" }}>
-                                        No previous patients found. Register a new patient above.
-                                    </div>
-                                ) : (
-                                    <>
-                                        {/* Search within patients */}
-                                        {allPatients.length > 5 && (
-                                            <input
-                                                className="an-input"
-                                                type="text"
-                                                placeholder="Search by name or ID…"
-                                                value={search}
-                                                onChange={(e) => setSearch(e.target.value)}
-                                                style={{ marginBottom: "10px" }}
-                                            />
-                                        )}
+                                {/* Search within patients */}
+                                <input
+                                    className="an-input"
+                                    type="text"
+                                    placeholder="Search registered patients by name or ID…"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    style={{ marginBottom: "12px" }}
+                                />
 
-                                        {/* Patient list */}
-                                        <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "280px", overflowY: "auto" }}>
-                                            {filteredPatients.length === 0 ? (
-                                                <div style={{ color: "var(--an-muted)", fontSize: "0.84rem", padding: "8px 0" }}>
-                                                    No patients match "{search}".
-                                                </div>
-                                            ) : (
-                                                filteredPatients.map((p) => (
-                                                    <button
-                                                        key={p.id}
-                                                        type="button"
-                                                        onClick={() => setSelected(p)}
-                                                        style={{
-                                                            display: "flex",
-                                                            justifyContent: "space-between",
-                                                            alignItems: "center",
-                                                            padding: "10px 14px",
-                                                            border: `1px solid ${selected?.id === p.id ? "var(--an-forest)" : "var(--an-border)"}`,
-                                                            borderRadius: "var(--an-radius-sm)",
-                                                            background: selected?.id === p.id ? "var(--an-sage-pale)" : "var(--an-white)",
-                                                            cursor: "pointer",
-                                                            textAlign: "left",
-                                                            transition: "all 0.15s",
-                                                        }}
-                                                    >
-                                                        <div>
-                                                            <div style={{ fontWeight: 600, color: "var(--an-text-strong)", fontSize: "0.9rem" }}>
-                                                                {p.name}
-                                                            </div>
-                                                            <div style={{ color: "var(--an-muted)", fontSize: "0.76rem", marginTop: "1px" }}>
-                                                                {isLocal(p)
-                                                                    ? `${p.age}y · ${p.gender} · Local session`
-                                                                    : p.phone || p.id}
-                                                            </div>
-                                                        </div>
-                                                        {selected?.id === p.id && (
-                                                            <span style={{ color: "var(--an-forest)", fontSize: "1rem", fontWeight: 700 }}>✓</span>
-                                                        )}
-                                                    </button>
-                                                ))
-                                            )}
+                                {/* Patient list */}
+                                <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "280px", overflowY: "auto" }}>
+                                    {filteredPatients.length === 0 ? (
+                                        <div style={{ color: "var(--an-muted)", fontSize: "0.84rem", padding: "16px 0", textAlign: "center" }}>
+                                            No registered patients match "{search}".
                                         </div>
-                                    </>
+                                    ) : (
+                                        filteredPatients.map((p) => (
+                                            <button
+                                                key={p.id}
+                                                type="button"
+                                                onClick={() => setSelected(p)}
+                                                style={{
+                                                    display: "flex",
+                                                    justifyContent: "space-between",
+                                                    alignItems: "center",
+                                                    padding: "10px 14px",
+                                                    border: `1px solid ${selected?.id === p.id ? "var(--an-forest)" : "var(--an-border)"}`,
+                                                    borderRadius: "var(--an-radius-sm)",
+                                                    background: selected?.id === p.id ? "var(--an-sage-pale)" : "var(--an-white)",
+                                                    cursor: "pointer",
+                                                    textAlign: "left",
+                                                    transition: "all 0.15s",
+                                                }}
+                                            >
+                                                <div>
+                                                    <div style={{ fontWeight: 600, color: "var(--an-text-strong)", fontSize: "0.9rem" }}>
+                                                        {p.name}
+                                                    </div>
+                                                    <div style={{ color: "var(--an-muted)", fontSize: "0.76rem", marginTop: "1px" }}>
+                                                        {isLocal(p)
+                                                            ? `${p.age}y · ${p.gender} · Local session`
+                                                            : p.phone ? `Phone: ${p.phone}` : `ID: ${p.id.slice(0, 12)}…`}
+                                                    </div>
+                                                </div>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                    {selected?.id === p.id && (
+                                                        <span style={{ color: "var(--an-forest)", fontSize: "1rem", fontWeight: 700 }}>✓</span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        ))
+                                    )}
+                                </div>
+
+                                {selected && (
+                                    <div
+                                        style={{
+                                            marginTop: "14px",
+                                            padding: "10px 14px",
+                                            borderRadius: "var(--an-radius-sm)",
+                                            background: "rgba(26, 77, 46, 0.06)",
+                                            border: "1px solid rgba(26, 77, 46, 0.15)",
+                                            fontSize: "0.84rem",
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                        }}
+                                    >
+                                        <div>
+                                            Selected: <strong>{selected.name}</strong>
+                                            {selected.phone && <span style={{ color: "var(--an-muted)", marginLeft: "8px" }}>({selected.phone})</span>}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelected(null)}
+                                            style={{
+                                                background: "none",
+                                                border: "none",
+                                                color: "var(--an-muted)",
+                                                cursor: "pointer",
+                                                fontSize: "0.78rem",
+                                                textDecoration: "underline",
+                                            }}
+                                        >
+                                            Change
+                                        </button>
+                                    </div>
                                 )}
 
                                 <button
@@ -505,26 +495,37 @@ function ConsultationContent() {
                         <button
                             type="button"
                             onClick={voiceState === "recording" ? handleStopRecording : handleStartRecording}
-                            disabled={voiceState === "connecting"}
+                            disabled={voiceState === "connecting" || voiceState === "transcribing"}
                             style={{
                                 width: "80px",
                                 height: "80px",
                                 borderRadius: "50%",
                                 border: "none",
-                                cursor: voiceState === "connecting" ? "wait" : "pointer",
-                                background: voiceState === "recording" ? "#DC2626" : "var(--an-forest)",
+                                cursor: (voiceState === "connecting" || voiceState === "transcribing") ? "wait" : "pointer",
+                                background: voiceState === "recording" ? "#DC2626" : (voiceState === "transcribing" ? "#D97706" : "var(--an-forest)"),
                                 color: "#fff",
                                 display: "inline-flex",
                                 alignItems: "center",
                                 justifyContent: "center",
                                 boxShadow: voiceState === "recording"
                                     ? "0 0 0 10px rgba(220,38,38,0.12)"
-                                    : "0 4px 16px rgba(23,63,53,0.3)",
+                                    : (voiceState === "transcribing" ? "0 0 0 8px rgba(217,119,6,0.15)" : "0 4px 16px rgba(23,63,53,0.3)"),
                                 transition: "all 0.2s ease",
                             }}
                             aria-label={voiceState === "recording" ? "Stop recording" : "Start recording"}
                         >
-                            {voiceState === "recording" ? (
+                            {voiceState === "transcribing" ? (
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ animation: "spin 1s linear infinite" }}>
+                                    <line x1="12" y1="2" x2="12" y2="6"></line>
+                                    <line x1="12" y1="18" x2="12" y2="22"></line>
+                                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                                    <line x1="2" y1="12" x2="6" y2="12"></line>
+                                    <line x1="18" y1="12" x2="22" y2="12"></line>
+                                    <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                                    <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+                                </svg>
+                            ) : voiceState === "recording" ? (
                                 <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
                                     <rect x="5" y="5" width="14" height="14" rx="2" />
                                 </svg>
@@ -538,15 +539,16 @@ function ConsultationContent() {
                             )}
                         </button>
 
-                        <div style={{ marginTop: "14px", fontSize: "0.95rem", fontWeight: 600, color: voiceState === "recording" ? "#DC2626" : "var(--an-forest)" }}>
+                        <div style={{ marginTop: "14px", fontSize: "0.95rem", fontWeight: 600, color: voiceState === "recording" ? "#DC2626" : (voiceState === "transcribing" ? "#D97706" : "var(--an-forest)") }}>
                             {voiceState === "idle" && "Tap to start recording"}
                             {voiceState === "connecting" && "Connecting…"}
-                            {voiceState === "recording" && `Recording · ${formatDuration(recordingSecs)}`}
-                            {voiceState === "done" && `Stopped · ${formatDuration(recordingSecs)}`}
-                            {voiceState === "error" && "Connection failed — type the transcript below"}
+                            {voiceState === "recording" && `Recording · ${formatDuration(recordingSecs)} (Tap to stop)`}
+                            {voiceState === "transcribing" && "Transcribing & identifying Doctor/Patient speakers…"}
+                            {voiceState === "done" && `Transcript ready · Recorded ${formatDuration(recordingSecs)}`}
+                            {voiceState === "error" && "Connection error — you can type or edit the transcript below"}
                         </div>
 
-                        {voiceState !== "recording" && (
+                        {voiceState !== "recording" && voiceState !== "transcribing" && (
                             <div style={{ marginTop: "14px", display: "flex", justifyContent: "center", gap: "8px" }}>
                                 {LANGUAGE_OPTIONS.map((l) => (
                                     <button
@@ -581,19 +583,67 @@ function ConsultationContent() {
                     {/* Transcript */}
                     <div style={cardStyle}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                            <h2 style={cardTitleStyle}>Transcript</h2>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <h2 style={cardTitleStyle}>Consultation Transcript</h2>
+                                {voiceState === "transcribing" && (
+                                    <span style={{ fontSize: "0.72rem", background: "rgba(217,119,6,0.12)", color: "#b45309", padding: "2px 8px", borderRadius: "10px", fontWeight: 600 }}>
+                                        ⏳ AI Processing Dialogue…
+                                    </span>
+                                )}
+                                {voiceState === "done" && transcript.trim() && (
+                                    <span style={{ fontSize: "0.72rem", background: "rgba(16,185,129,0.12)", color: "#059669", padding: "2px 8px", borderRadius: "10px", fontWeight: 600 }}>
+                                        ✓ Diarized by Speaker
+                                    </span>
+                                )}
+                            </div>
                             <span style={{ fontSize: "0.78rem", color: "var(--an-muted)" }}>
                                 {transcript.trim().split(/\s+/).filter(Boolean).length} words
                             </span>
                         </div>
-                        <textarea
-                            className="an-textarea"
-                            rows={6}
-                            value={transcript}
-                            onChange={(e) => setTranscript(e.target.value)}
-                            placeholder="Transcript appears here as you speak, or type manually…"
-                            style={{ lineHeight: 1.65, background: "var(--an-ivory-soft)", fontSize: "0.88rem" }}
-                        />
+
+                        {voiceState === "transcribing" ? (
+                            <div
+                                style={{
+                                    padding: "36px 20px",
+                                    textAlign: "center",
+                                    background: "var(--an-ivory-soft)",
+                                    borderRadius: "var(--an-radius-sm)",
+                                    border: "1px dashed var(--an-border)",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    minHeight: "180px",
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width: "36px",
+                                        height: "36px",
+                                        marginBottom: "14px",
+                                        border: "3px solid rgba(23,63,53,0.15)",
+                                        borderTopColor: "var(--an-forest)",
+                                        borderRadius: "50%",
+                                        animation: "spin 1s linear infinite",
+                                    }}
+                                />
+                                <div style={{ fontWeight: 700, color: "var(--an-forest)", fontSize: "0.95rem" }}>
+                                    Transcribing & Attributing Speakers…
+                                </div>
+                                <div style={{ fontSize: "0.82rem", color: "var(--an-muted)", marginTop: "6px", maxWidth: "400px", lineHeight: 1.5 }}>
+                                    AI is processing the consultation audio and separating dialogue into Doctor and Patient speaker turns.
+                                </div>
+                            </div>
+                        ) : (
+                            <textarea
+                                className="an-textarea"
+                                rows={7}
+                                value={transcript}
+                                onChange={(e) => setTranscript(e.target.value)}
+                                placeholder="Diarized consultation transcript will appear here after recording ([Doctor]: ... / [Patient]: ...), or type manually…"
+                                style={{ lineHeight: 1.65, background: "var(--an-ivory-soft)", fontSize: "0.88rem" }}
+                            />
+                        )}
                     </div>
 
                     {genError && (
@@ -619,8 +669,8 @@ function ConsultationContent() {
                             type="button"
                             className="an-btn-primary"
                             onClick={handleGenerateReport}
-                            disabled={isGenerating || !transcript.trim()}
-                            style={{ opacity: !transcript.trim() ? 0.45 : 1 }}
+                            disabled={isGenerating || voiceState === "transcribing" || !transcript.trim()}
+                            style={{ opacity: (!transcript.trim() || voiceState === "transcribing") ? 0.45 : 1 }}
                         >
                             {isGenerating ? "Generating…" : "Generate Report →"}
                         </button>

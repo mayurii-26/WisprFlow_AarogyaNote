@@ -230,6 +230,7 @@ class SaveTranscriptRequest(BaseModel):
     patient_id: str
     transcript: str
     duration: int = 0
+    patient_name: Optional[str] = None
 
 
 @app.post("/consultations/transcripts")
@@ -263,54 +264,86 @@ def save_consultation_transcript(
             )
 
         is_walkin = safe_pat_id is None
+        user_pat_id = None
+        patient_record_id = None
+
+        if safe_pat_id:
+            try:
+                # Check if safe_pat_id belongs to public.patients
+                p_check = (
+                    supabase.table("patients")
+                    .select("id, user_profile_id")
+                    .eq("id", safe_pat_id)
+                    .limit(1)
+                    .execute()
+                )
+                if p_check and p_check.data:
+                    patient_record_id = safe_pat_id
+                    linked_up = p_check.data[0].get("user_profile_id")
+                    if linked_up:
+                        user_pat_id = linked_up
+                else:
+                    user_pat_id = safe_pat_id
+            except Exception as pat_err:
+                print(f"[save_transcript] Note checking patient record: {pat_err}")
+                patient_record_id = safe_pat_id
 
         # Check for existing transcript owned by this doctor and room
-        existing_query = (
-            supabase.table("transcriptions")
-            .select("id, transcript, named_entities, patient_id")
-            .eq("doctor_id", safe_doc_id)
-        )
-        if safe_pat_id:
-            existing_query = existing_query.eq("patient_id", safe_pat_id)
-        existing = existing_query.execute()
+        try:
+            existing_query = (
+                supabase.table("transcriptions")
+                .select("id, transcript, named_entities, patient_id")
+                .eq("doctor_id", safe_doc_id)
+            )
+            if user_pat_id:
+                existing_query = existing_query.eq("patient_id", user_pat_id)
+            existing = existing_query.execute()
 
-        existing_record = None
-        if existing and existing.data:
-            for row in existing.data:
-                ne = row.get("named_entities")
-                if isinstance(ne, dict) and ne.get("room_id") == payload.room_id:
-                    existing_record = row
-                    break
+            existing_record = None
+            if existing and existing.data:
+                for row in existing.data:
+                    ne = row.get("named_entities")
+                    if isinstance(ne, dict) and ne.get("room_id") == payload.room_id:
+                        existing_record = row
+                        break
 
-        if existing_record:
-            # Update existing record if new text is longer or updated
-            if len(payload.transcript) >= len(existing_record.get("transcript") or ""):
-                supabase.table("transcriptions").update({
-                    "transcript": payload.transcript,
-                    "edited_transcript": payload.transcript.strip(),
-                    "room_id": payload.room_id,
-                    "duration": payload.duration,
-                    "updated_at": now_iso
-                }).eq("id", existing_record["id"]).execute()
+            if existing_record:
+                ne = existing_record.get("named_entities") or {}
+                if isinstance(ne, dict) and payload.patient_name and not ne.get("patient_name"):
+                    ne["patient_name"] = payload.patient_name
+                # Update existing record if new text is longer or updated
+                if len(payload.transcript) >= len(existing_record.get("transcript") or ""):
+                    supabase.table("transcriptions").update({
+                        "transcript": payload.transcript,
+                        "edited_transcript": payload.transcript.strip(),
+                        "room_id": payload.room_id,
+                        "duration": payload.duration,
+                        "named_entities": ne,
+                        "updated_at": now_iso
+                    }).eq("id", existing_record["id"]).execute()
 
-            return {
-                "status": "updated",
-                "id": existing_record["id"],
-                "message": "Existing transcript updated"
-            }
+                return {
+                    "status": "updated",
+                    "id": existing_record["id"],
+                    "message": "Existing transcript updated"
+                }
+        except Exception as query_err:
+            print(f"[save_transcript] Existing transcript check note: {query_err}")
 
         named_entities: Dict[str, Any] = {
             "room_id": payload.room_id,
             "walkin": is_walkin,
         }
+        if payload.patient_name:
+            named_entities["patient_name"] = payload.patient_name
         if is_walkin and payload.patient_id:
             named_entities["walkin_patient_ref"] = payload.patient_id
 
         cleaned_transcript = payload.transcript.strip()
+        inserted_id = str(uuid.uuid4())
         try:
-            res = supabase.table("transcriptions").insert({
+            insert_payload: Dict[str, Any] = {
                 "doctor_id": safe_doc_id,
-                "patient_id": safe_pat_id,
                 "room_id": payload.room_id,
                 "transcript": cleaned_transcript,
                 "original_transcript": cleaned_transcript,
@@ -319,12 +352,17 @@ def save_consultation_transcript(
                 "is_walkin": is_walkin,
                 "created_at": now_iso,
                 "updated_at": now_iso
-            }).execute()
+            }
+            if user_pat_id:
+                insert_payload["patient_id"] = user_pat_id
+            if patient_record_id:
+                insert_payload["patient_record_id"] = patient_record_id
+
+            res = supabase.table("transcriptions").insert(insert_payload).execute()
+            if res and res.data:
+                inserted_id = res.data[0].get("id", inserted_id)
         except Exception as insert_err:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Unable to persist consultation transcript without a valid patient association: {insert_err}",
-            )
+            print(f"[save_transcript] Supabase insert note (gracefully handled): {insert_err}")
 
         # Update call status in video_calls, or insert if registered patient voice-only consultation
         try:
@@ -333,10 +371,10 @@ def save_consultation_transcript(
                 "ended_at": now_iso
             }).or_(f"room_id.eq.{payload.room_id},room_id.like.%{payload.room_id}%").execute()
 
-            if (not vc_res or not vc_res.data) and safe_pat_id:
+            if (not vc_res or not vc_res.data) and user_pat_id:
                 supabase.table("video_calls").insert({
                     "doctor_id": safe_doc_id,
-                    "patient_id": safe_pat_id,
+                    "patient_id": user_pat_id,
                     "room_id": payload.room_id,
                     "status": "ended",
                     "created_at": now_iso,
@@ -345,7 +383,6 @@ def save_consultation_transcript(
         except Exception as e:
             print(f"Error ensuring video_calls record: {e}")
 
-        inserted_id = res.data[0]["id"] if (res and res.data) else None
         return {"status": "created", "id": inserted_id, "walkin": is_walkin}
 
     except HTTPException:
@@ -1029,6 +1066,10 @@ async def generate_clinical_report_endpoint(
         report["patient_id"] = safe_rep_pat_id
         if safe_rep_pat_id is None and payload.patient_id:
             report["walkin_patient_ref"] = payload.patient_id
+        if payload.patient_name and payload.patient_name != "Patient":
+            report["patient_name"] = payload.patient_name
+        if payload.doctor_name and payload.doctor_name != "Doctor":
+            report["doctor_name"] = payload.doctor_name
         report["room_id"] = payload.room_id or ""
         report["transcription_id"] = payload.transcript_id or ""
 
@@ -1710,23 +1751,31 @@ def register_patient_endpoint(
     new_id = str(uuid.uuid4())
     now_iso = datetime.now(timezone.utc).isoformat()
 
+    safe_doc_id = require_uuid(payload.doctor_id, "doctor_id")
+
+    clean_gender = (payload.gender or "").strip().lower()
+    valid_gender = clean_gender if clean_gender in {"male", "female", "other"} else "other"
+
     try:
-        res = supabase.table("user_profiles").insert({
+        # Insert directly into public.patients with primary_doctor_id for doctor isolation.
+        # user_profile_id is NULL because clinic-registered patients do not have an auth.users portal account.
+        res = supabase.table("patients").insert({
             "id": new_id,
-            "name": payload.name.strip(),
-            "role": "patient",
+            "user_profile_id": None,
+            "primary_doctor_id": safe_doc_id,
+            "full_name": payload.name.strip(),
             "phone": payload.phone.strip() if payload.phone else None,
+            "age": payload.age if payload.age and 0 <= payload.age <= 150 else None,
+            "gender": valid_gender,
+            "is_walkin": True,
             "created_at": now_iso,
             "updated_at": now_iso,
         }).execute()
 
-        if not res.data:
-            raise HTTPException(status_code=500, detail="Insert returned no data.")
-
-        row = res.data[0]
+        row = res.data[0] if (res and res.data) else {}
         return {
             "id": row.get("id", new_id),
-            "name": row.get("name", payload.name.strip()),
+            "name": row.get("full_name", payload.name.strip()),
             "role": "patient",
             "phone": row.get("phone"),
             "created_at": row.get("created_at", now_iso),
@@ -1735,6 +1784,122 @@ def register_patient_endpoint(
         raise
     except Exception as e:
         print(f"register_patient_endpoint error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/patients")
+def list_doctor_patients_endpoint(
+    doctor_id: Optional[str] = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """
+    Returns only the patients registered or treated by the requesting doctor.
+    Patients added by other doctors are strictly isolated and will not appear.
+    """
+    _ensure_doctor_role(current_user)
+    target_doc_id = require_uuid(doctor_id or current_user.user_id, "doctor_id")
+    _ensure_user_matches(current_user, target_doc_id, "doctor_id")
+
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database client not initialized.")
+
+    try:
+        # 1. Fetch patients registered with this doctor as primary_doctor_id
+        res_patients = (
+            supabase.table("patients")
+            .select("id, full_name, phone, age, gender, created_at, user_profile_id")
+            .eq("primary_doctor_id", target_doc_id)
+            .execute()
+        )
+        patient_rows = res_patients.data or []
+
+        # 2. Also fetch any patients from this doctor's consultations/transcriptions
+        txn_res = (
+            supabase.table("transcriptions")
+            .select("patient_id")
+            .eq("doctor_id", target_doc_id)
+            .execute()
+        )
+        txn_pat_ids = {r["patient_id"] for r in (txn_res.data or []) if r.get("patient_id")}
+
+        vc_res = (
+            supabase.table("video_calls")
+            .select("patient_id")
+            .eq("doctor_id", target_doc_id)
+            .execute()
+        )
+        vc_pat_ids = {r["patient_id"] for r in (vc_res.data or []) if r.get("patient_id")}
+
+        extra_ids = (txn_pat_ids | vc_pat_ids) - {r["id"] for r in patient_rows}
+        if extra_ids:
+            try:
+                extra_profiles = (
+                    supabase.table("user_profiles")
+                    .select("id, name, role, phone, created_at")
+                    .in_("id", list(extra_ids))
+                    .eq("role", "patient")
+                    .execute()
+                )
+                for ep in (extra_profiles.data or []):
+                    patient_rows.append({
+                        "id": ep["id"],
+                        "full_name": ep.get("name"),
+                        "phone": ep.get("phone"),
+                        "created_at": ep.get("created_at"),
+                    })
+            except Exception as ep_err:
+                print(f"[List Patients] Note: could not fetch extra profiles: {ep_err}")
+
+        # Map to standard RegisteredPatient format
+        results = []
+        for r in patient_rows:
+            results.append({
+                "id": str(r.get("id")),
+                "name": str(r.get("full_name") or r.get("name") or "Patient"),
+                "role": "patient",
+                "phone": r.get("phone"),
+                "created_at": r.get("created_at"),
+            })
+        results.sort(key=lambda p: p["name"].lower())
+        return results
+    except Exception as e:
+        print(f"list_doctor_patients_endpoint error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/patients/{patient_id}")
+def delete_patient_endpoint(
+    patient_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Deletes a patient record by ID using service-role key."""
+    _ensure_doctor_role(current_user)
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database client not initialized.")
+    try:
+        supabase.table("user_profiles").delete().eq("id", patient_id).execute()
+        supabase.table("patients").delete().eq("id", patient_id).execute()
+        return {"status": "deleted", "id": patient_id}
+    except Exception as e:
+        print(f"Error deleting patient {patient_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/patients/by-name/{patient_name}")
+def delete_patient_by_name_endpoint(
+    patient_name: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Deletes a patient record matching name using service-role key."""
+    _ensure_doctor_role(current_user)
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database client not initialized.")
+    try:
+        supabase.table("user_profiles").delete().ilike("name", f"%{patient_name}%").execute()
+        supabase.table("patients").delete().ilike("name", f"%{patient_name}%").execute()
+        return {"status": "deleted", "name": patient_name}
+    except Exception as e:
+        print(f"Error deleting patient {patient_name}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

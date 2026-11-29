@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import {
     getConsultationHistory,
-    getPatientsByDoctor,
+    getRegisteredPatients,
     loadLocalSessions,
     type CompletedConsultation,
     type RegisteredPatient,
@@ -41,19 +41,35 @@ export default function DoctorDashboardPage() {
         if (!user?.id) return;
         setLoading(true);
         try {
-            const local = loadLocalSessions();
+            // Strictly load local sessions belonging to this doctor
+            const local = loadLocalSessions(user.id);
             setLocalSessions(local);
 
-            const [consultations, registeredPatients] = await Promise.all([
+            const [consultations, dbPatients] = await Promise.all([
                 getConsultationHistory(user.id, "doctor"),
-                getPatientsByDoctor(user.id),
+                getRegisteredPatients(user.id),
             ]);
 
-            // Merge DB + local, dedupe by roomId, sort newest first
+            // Merge DB patients + doctor-scoped local patients
+            let localPatients: RegisteredPatient[] = [];
+            if (typeof window !== "undefined") {
+                try {
+                    const docKey = `an_local_patients_v2_${user.id}`;
+                    localPatients = JSON.parse(localStorage.getItem(docKey) || "[]");
+                } catch {}
+            }
+
+            const uniquePatientsMap = new Map<string, RegisteredPatient>();
+            [...dbPatients, ...localPatients].forEach((p) => {
+                if (p && p.id && p.name) uniquePatientsMap.set(p.id, p);
+            });
+            const myPatients = Array.from(uniquePatientsMap.values());
+
+            // Merge DB + local, dedupe by roomId, ensure strict doctor isolation
             const dbIds = new Set(consultations.map(c => c.roomId || c.id));
-            const localOnly = local.filter(s => !dbIds.has(s.roomId));
+            const localOnly = local.filter(s => s.doctorId === user.id && !dbIds.has(s.roomId));
             const allRecent = [
-                ...consultations,
+                ...consultations.filter(c => !c.doctorId || c.doctorId === user.id),
                 ...localOnly.map(s => ({
                     id: s.roomId,
                     roomId: s.roomId,
@@ -70,7 +86,7 @@ export default function DoctorDashboardPage() {
             ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
             setRecentConsultations(allRecent.slice(0, 5));
-            setPatients(registeredPatients);
+            setPatients(myPatients);
 
             const prefs = loadClinicianPreferences();
             setClinicName(prefs.clinicName);

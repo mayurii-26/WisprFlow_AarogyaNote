@@ -43,6 +43,9 @@ function downloadText(content: string, filename: string) {
 }
 
 function downloadReportHTML(report: any, patientName: string, doctorName: string, durationSecs: number) {
+    const finalPatientName = (patientName && patientName !== "Patient")
+        ? patientName
+        : (report?.patient_name && report.patient_name !== "Patient" ? report.patient_name : "Patient");
     const date = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
     const time = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
     const duration = fmtDuration(durationSecs);
@@ -65,7 +68,7 @@ function downloadReportHTML(report: any, patientName: string, doctorName: string
         `<div style="margin-bottom:18px;"><div style="font-size:8.5pt;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#173F35;border-bottom:1px solid #DFE6DC;padding-bottom:4px;margin-bottom:10px;">${title}</div>${content}</div>`;
 
     const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
-<title>Report — ${patientName}</title>
+<title>Report — ${finalPatientName}</title>
 <style>
 @page{size:A4 portrait;margin:15mm 15mm 18mm 15mm;}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -88,7 +91,7 @@ table{width:100%;border-collapse:collapse;font-size:9pt;}p{margin:0 0 4px;}ul{ma
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px;">
 <div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:6px;padding:12px 14px;">
 <div style="font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:#173F35;margin-bottom:8px;">Patient</div>
-${[["Name", patientName]].map(([l,v])=>`<div style="display:flex;margin-bottom:4px;font-size:8.5pt;"><span style="color:#77847B;min-width:90px;">${l}</span><strong>${v}</strong></div>`).join("")}
+${[["Name", finalPatientName]].map(([l,v])=>`<div style="display:flex;margin-bottom:4px;font-size:8.5pt;"><span style="color:#77847B;min-width:90px;">${l}</span><strong>${v}</strong></div>`).join("")}
 </div>
 <div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:6px;padding:12px 14px;">
 <div style="font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:#173F35;margin-bottom:8px;">Encounter</div>
@@ -156,6 +159,13 @@ function mergeAndDedupe(db: CompletedConsultation[], local: SessionRecord[]): Un
     for (const s of local) {
         const existing = map.get(s.roomId);
         if (existing) {
+            // Enrich patientName if DB record had generic "Patient"
+            if ((!existing.patientName || existing.patientName === "Patient") && s.patientName && s.patientName !== "Patient") {
+                existing.patientName = s.patientName;
+            }
+            if (s.patientId && (!existing.patientId || existing.patientId === "")) {
+                existing.patientId = s.patientId;
+            }
             // Enrich DB record with report from local store
             if (s.report && !existing.report) existing.report = s.report;
             if (s.transcript && !existing.transcript) existing.transcript = s.transcript;
@@ -164,7 +174,7 @@ function mergeAndDedupe(db: CompletedConsultation[], local: SessionRecord[]): Un
             map.set(s.roomId, {
                 id: s.roomId,
                 roomId: s.roomId,
-                patientName: s.patientName,
+                patientName: s.patientName || "Patient",
                 patientId: s.patientId,
                 doctorName: s.doctorName,
                 createdAt: s.createdAt,
@@ -195,7 +205,7 @@ export default function DoctorHistoryPage() {
 
     const load = useCallback(async () => {
         setLoading(true);
-        const local = loadLocalSessions();
+        const local = loadLocalSessions(user?.id);
         let db: CompletedConsultation[] = [];
         if (user?.id) {
             try { db = await getConsultationHistory(user.id, "doctor"); } catch { }
@@ -339,6 +349,9 @@ function SessionDetail({ session, clinicianName, onRefresh }: {
     onRefresh: () => void;
 }) {
     const r = session.report;
+    const displayPatientName = (session.patientName && session.patientName !== "Patient")
+        ? session.patientName
+        : (r?.patient_name && r.patient_name !== "Patient" ? r.patient_name : "Patient");
     const symptoms: any[] = r?.symptoms || [];
     const diagnoses: any[] = r?.diagnosis_suggestions || [];
     const icd: any[] = r?.icd_10_codes || [];
@@ -364,10 +377,10 @@ function SessionDetail({ session, clinicianName, onRefresh }: {
                     <div>
                         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                             <div style={{ width: "42px", height: "42px", borderRadius: "50%", background: "var(--an-forest)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: "0.9rem", flexShrink: 0 }}>
-                                {initials(session.patientName)}
+                                {initials(displayPatientName)}
                             </div>
                             <div>
-                                <div style={{ fontWeight: 700, fontSize: "1.1rem", color: "var(--an-forest)" }}>{session.patientName}</div>
+                                <div style={{ fontWeight: 700, fontSize: "1.1rem", color: "var(--an-forest)" }}>{displayPatientName}</div>
                                 <div style={{ fontSize: "0.78rem", color: "var(--an-muted)", marginTop: "2px" }}>
                                     {fmt(session.createdAt)} · {fmtTime(session.createdAt)} · {fmtDuration(session.durationSecs)} · Dr. {clinicianName}
                                 </div>
@@ -388,7 +401,7 @@ function SessionDetail({ session, clinicianName, onRefresh }: {
                                     const content = [
                                         "CONSULTATION TRANSCRIPT",
                                         "─────────────────────────────────────────",
-                                        `Patient   : ${session.patientName}`,
+                                        `Patient   : ${displayPatientName}`,
                                         `Doctor    : Dr. ${clinicianName}`,
                                         `Date      : ${fmt(session.createdAt)}`,
                                         `Duration  : ${fmtDuration(session.durationSecs)}`,
@@ -397,7 +410,7 @@ function SessionDetail({ session, clinicianName, onRefresh }: {
                                         "",
                                         session.transcript,
                                     ].join("\n");
-                                    downloadText(content, `transcript_${session.patientName.replace(/\s+/g, "_")}_${session.roomId}.txt`);
+                                    downloadText(content, `transcript_${displayPatientName.replace(/\s+/g, "_")}_${session.roomId}.txt`);
                                 }}
                             >
                                 ↓ Transcript
@@ -407,7 +420,7 @@ function SessionDetail({ session, clinicianName, onRefresh }: {
                             <button
                                 type="button"
                                 className="an-btn-primary"
-                                onClick={() => downloadReportHTML(r, session.patientName, clinicianName, session.durationSecs)}
+                                onClick={() => downloadReportHTML(r, displayPatientName, clinicianName, session.durationSecs)}
                             >
                                 ↓ Report (PDF)
                             </button>
@@ -422,7 +435,7 @@ function SessionDetail({ session, clinicianName, onRefresh }: {
                     <Section title="Patient Details">
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "0.86rem" }}>
                             {[
-                                ["Patient Name", session.patientName],
+                                ["Patient Name", displayPatientName],
                                 ["Session ID", session.roomId],
                                 ["Date", `${fmt(session.createdAt)} at ${fmtTime(session.createdAt)}`],
                                 ["Duration", fmtDuration(session.durationSecs)],
