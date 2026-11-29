@@ -43,13 +43,6 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(new URL("/login", request.url));
     }
 
-    if (user || hasDemoCookie) {
-        // Logged-in user visiting /login or /signup → send to doctor dashboard
-        if (pathname === "/login" || pathname === "/signup") {
-            return NextResponse.redirect(new URL("/doctor/dashboard", request.url));
-        }
-    }
-
     return response;
 }
 
