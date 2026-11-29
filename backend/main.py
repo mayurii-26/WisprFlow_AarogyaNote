@@ -8,8 +8,6 @@ from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconn
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr
 from typing import Optional, List, Dict, Any
-import websockets
-
 try:
     from auth import AuthenticatedUser, authenticate_websocket, get_current_user
 except ImportError:
@@ -1683,204 +1681,235 @@ async def clinical_chatbot_endpoint(
         raise HTTPException(status_code=500, detail=f"Chatbot error: {str(e)}")
 
 
+class RegisterPatientRequest(BaseModel):
+    name: str
+    phone: Optional[str] = None
+    age: Optional[int] = None
+    gender: Optional[str] = None
+    doctor_id: str
+
+
+@app.post("/patients/register")
+def register_patient_endpoint(
+    payload: RegisterPatientRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """
+    Registers a new walk-in patient in user_profiles using the service-role key,
+    bypassing client-side RLS. Only doctors can call this endpoint.
+    """
+    _ensure_doctor_role(current_user)
+    _ensure_user_matches(current_user, payload.doctor_id, "doctor_id")
+
+    if not supabase:
+        raise HTTPException(status_code=500, detail="Database client not initialized.")
+
+    if not payload.name or not payload.name.strip():
+        raise HTTPException(status_code=422, detail="Patient name is required.")
+
+    new_id = str(uuid.uuid4())
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    try:
+        res = supabase.table("user_profiles").insert({
+            "id": new_id,
+            "name": payload.name.strip(),
+            "role": "patient",
+            "phone": payload.phone.strip() if payload.phone else None,
+            "created_at": now_iso,
+            "updated_at": now_iso,
+        }).execute()
+
+        if not res.data:
+            raise HTTPException(status_code=500, detail="Insert returned no data.")
+
+        row = res.data[0]
+        return {
+            "id": row.get("id", new_id),
+            "name": row.get("name", payload.name.strip()),
+            "role": "patient",
+            "phone": row.get("phone"),
+            "created_at": row.get("created_at", now_iso),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"register_patient_endpoint error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.websocket("/ws/transcribe")
 async def transcribe_audio(websocket: WebSocket, lang: str = "en-IN"):
     """
-    WebSocket endpoint for real-time speech-to-text.
-    Proxies 16kHz PCM audio stream from frontend to Gnani AI Prisma STT.
-    Supports languages: en-IN, hi-IN, mr-IN.
+    WebSocket endpoint for real-time speech-to-text via OpenAI Whisper.
+
+    Protocol:
+      - Frontend streams raw 16kHz 16-bit mono PCM binary frames.
+      - Backend buffers all audio in memory.
+      - On receiving {"action": "stop"} the buffer is sent to Whisper for
+        transcription, then GPT-4o-mini diarizes it into Doctor/Patient turns.
+      - Intermediate "recording" heartbeats are sent every ~2 s so the UI
+        knows audio is being received.
+      - Final JSON payload:
+          {
+            "type": "complete",
+            "full_transcript": "[Doctor]: ...\n[Patient]: ...",
+            "diarized": [{"speaker": "Doctor"|"Patient", "text": "..."}],
+            "raw_transcript": "...",
+            "is_final": true
+          }
     """
+    # ── Import here to avoid circular issues and keep main.py clean ──────────
+    try:
+        from openai_stt import transcribe_and_diarize
+    except ImportError:
+        from backend.openai_stt import transcribe_and_diarize
+
     user = await authenticate_websocket(websocket)
     if user is None:
         return
 
-    print(f"WebSocket client authenticated for language: {lang}")
-
-    selected_lang = lang if lang in SUPPORTED_LANGUAGES else "en-IN"
-
-    if not GNANI_API_KEY:
-        print("Error: GNANI_API_KEY is not configured")
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not openai_key:
         await websocket.send_json({
             "type": "error",
-            "message": "GNANI_API_KEY is not configured in backend/.env"
+            "message": "OPENAI_API_KEY is not configured in backend/.env"
         })
         await websocket.close(code=1008)
         return
 
-    headers = {
-        "x-api-key-id": GNANI_API_KEY,
-        "language_code": selected_lang,
-        "model": GNANI_MODEL,
-    }
+    selected_lang = lang if lang in SUPPORTED_LANGUAGES else "en-IN"
+    print(f"[STT] OpenAI Whisper session started — language: {selected_lang}, user: {user.user_id}")
+
+    # Notify frontend that the session is ready
+    await websocket.send_json({
+        "type": "connected",
+        "language": selected_lang,
+        "message": "Connected — speak now. Audio is being buffered for Whisper transcription.",
+        "status": "ready",
+        "provider": "openai_whisper",
+    })
+
+    # ── Buffer incoming PCM audio ─────────────────────────────────────────────
+    audio_chunks: list[bytes] = []
+    total_bytes = 0
+    HEARTBEAT_INTERVAL = 2.0          # seconds between "recording" pings
+    last_heartbeat = asyncio.get_event_loop().time()
 
     try:
-        async with websockets.connect(GNANI_STT_URL, additional_headers=headers) as gnani_ws:
-            # Await initial confirmation from Gnani VAD/STT server
+        while True:
             try:
-                init_raw = await asyncio.wait_for(gnani_ws.recv(), timeout=8.0)
-                init_msg = json.loads(init_raw)
-                print(f"Gnani service connected successfully (type: {init_msg.get('type')})")
-                await websocket.send_json({
-                    "type": "connected",
-                    "language": selected_lang,
-                    "message": "Connected to Gnani STT service",
-                    "status": "ready"
-                })
-            except Exception as e:
-                print(f"Failed to receive Gnani handshake: {e}")
-                await websocket.send_json({
-                    "type": "error",
-                    "message": "Failed to initialize Gnani STT stream."
-                })
-                await websocket.close(code=1011)
-                return
-
-            accumulated_transcripts: list[str] = []
-            stop_requested = asyncio.Event()
-
-            async def forward_frontend_to_gnani():
-                """Reads PCM audio or control frames from frontend and forwards to Gnani."""
-                try:
-                    while not stop_requested.is_set():
-                        message = await websocket.receive()
-                        if "bytes" in message and message["bytes"]:
-                            data = message["bytes"]
-                            # Forward raw PCM binary chunk directly to Gnani
-                            await gnani_ws.send(data)
-                        elif "text" in message and message["text"]:
-                            try:
-                                control = json.loads(message["text"])
-                                if control.get("action") == "stop":
-                                    print("Received stop action from frontend")
-                                    # Send ~800ms of trailing silence to trigger Gnani VAD segment completion
-                                    silence = b"\x00" * 1024
-                                    for _ in range(25):
-                                        await gnani_ws.send(silence)
-                                        await asyncio.sleep(0.032)
-                                    stop_requested.set()
-                                    break
-                            except json.JSONDecodeError:
-                                pass
-                except WebSocketDisconnect:
-                    print("Frontend WebSocket disconnected")
-                    stop_requested.set()
-                except Exception as e:
-                    print(f"Error forwarding audio to Gnani: {e}")
-                    stop_requested.set()
-
-            async def forward_gnani_to_frontend():
-                """Reads transcription and status events from Gnani and forwards to frontend."""
-                try:
-                    while not stop_requested.is_set():
-                        try:
-                            gnani_raw = await asyncio.wait_for(gnani_ws.recv(), timeout=0.5)
-                        except asyncio.TimeoutError:
-                            continue
-
-                        data = json.loads(gnani_raw)
-                        event_type = data.get("type")
-
-                        if event_type == "speech_start":
-                            await websocket.send_json({
-                                "type": "speech_start",
-                                "message": "Speech detected..."
-                            })
-
-                        elif event_type == "processing":
-                            await websocket.send_json({
-                                "type": "processing",
-                                "message": "Processing..."
-                            })
-
-                        elif event_type == "transcript":
-                            segment_text = data.get("text", "").strip()
-                            if segment_text:
-                                accumulated_transcripts.append(segment_text)
-                                print(f"Gnani transcript [{selected_lang}]: {segment_text}")
-                                await websocket.send_json({
-                                    "type": "transcript",
-                                    "transcript": segment_text,
-                                    "is_final": True,
-                                    "language": data.get("detected_language_code", selected_lang)
-                                })
-
-                        elif event_type == "error":
-                            err_msg = data.get("message", "Gnani STT error")
-                            print(f"Gnani error: {err_msg}")
-                            await websocket.send_json({
-                                "type": "error",
-                                "message": err_msg
-                            })
-
-                except Exception as e:
-                    if not stop_requested.is_set():
-                        print(f"Error reading from Gnani: {e}")
-
-            # Run forwarders concurrently
-            sender_task = asyncio.create_task(forward_frontend_to_gnani())
-            receiver_task = asyncio.create_task(forward_gnani_to_frontend())
-
-            await sender_task
-
-            # Grace period to collect in-flight final segment from Gnani
-            try:
-                drain_deadline = asyncio.get_event_loop().time() + 2.5
-                while asyncio.get_event_loop().time() < drain_deadline:
-                    remaining = drain_deadline - asyncio.get_event_loop().time()
-                    if remaining <= 0:
-                        break
+                message = await asyncio.wait_for(websocket.receive(), timeout=HEARTBEAT_INTERVAL)
+            except asyncio.TimeoutError:
+                # Send heartbeat so the frontend knows we're alive
+                now = asyncio.get_event_loop().time()
+                if now - last_heartbeat >= HEARTBEAT_INTERVAL:
                     try:
-                        gnani_raw = await asyncio.wait_for(gnani_ws.recv(), timeout=min(remaining, 1.0))
-                        data = json.loads(gnani_raw)
-                        if data.get("type") == "transcript":
-                            segment_text = data.get("text", "").strip()
-                            if segment_text:
-                                accumulated_transcripts.append(segment_text)
-                                await websocket.send_json({
-                                    "type": "transcript",
-                                    "transcript": segment_text,
-                                    "is_final": True
-                                })
-                                break
-                    except asyncio.TimeoutError:
-                        continue
-            except Exception:
-                pass
+                        await websocket.send_json({
+                            "type": "recording",
+                            "bytes_received": total_bytes,
+                        })
+                    except Exception:
+                        break
+                    last_heartbeat = now
+                continue
 
-            stop_requested.set()
-            receiver_task.cancel()
+            # Binary frame → accumulate audio
+            if message.get("bytes"):
+                chunk = message["bytes"]
+                audio_chunks.append(chunk)
+                total_bytes += len(chunk)
+                continue
 
-            # Send complete notification without echoing merged transcript as a new utterance
-            final_text = " ".join(accumulated_transcripts).strip()
-            try:
-                await websocket.send_json({
-                    "type": "complete",
-                    "complete": True,
-                    "full_transcript": final_text,
-                    "segment_count": len(accumulated_transcripts),
-                    "is_final": True
-                })
-            except Exception:
-                pass
+            # Text frame → check for stop / keepalive control messages
+            if message.get("text"):
+                try:
+                    ctrl = json.loads(message["text"])
+                except json.JSONDecodeError:
+                    continue
 
-    except websockets.exceptions.InvalidStatus as e:
-        print(f"Gnani authentication / connection error: {e}")
+                if ctrl.get("action") == "stop":
+                    print(f"[STT] Stop received — total audio buffered: {total_bytes} bytes")
+                    break
+
+                # Ignore unknown control messages
+                continue
+
+    except WebSocketDisconnect:
+        print("[STT] Client disconnected before stop signal")
+    except Exception as e:
+        print(f"[STT] Error receiving audio: {e}")
+
+    # ── Transcribe + diarize ──────────────────────────────────────────────────
+    if not audio_chunks:
         try:
             await websocket.send_json({
-                "type": "error",
-                "message": f"Gnani authentication error: {e}"
+                "type": "complete",
+                "full_transcript": "",
+                "diarized": [],
+                "raw_transcript": "",
+                "is_final": True,
             })
-            await websocket.close(code=1008)
+        except Exception:
+            pass
+        return
+
+    pcm_bytes = b"".join(audio_chunks)
+
+    # Let the frontend know processing has started
+    try:
+        await websocket.send_json({
+            "type": "processing",
+            "message": "Transcribing with OpenAI Whisper…",
+        })
+    except Exception:
+        pass
+
+    try:
+        result = await transcribe_and_diarize(pcm_bytes, language=selected_lang)
+
+        raw = result["raw_transcript"]
+        diarized = result["diarized"]
+        formatted = result["formatted_transcript"]
+
+        print(f"[STT] Whisper transcript ({len(raw)} chars), {len(diarized)} speaker turns")
+
+        # Stream individual turns to the frontend as they appear in the diarized list
+        # so the live transcript panel can update progressively
+        for turn in diarized:
+            line = f"[{turn['speaker']}]: {turn['text']}"
+            try:
+                await websocket.send_json({
+                    "type": "transcript",
+                    "transcript": line,
+                    "speaker": turn["speaker"],
+                    "text": turn["text"],
+                    "is_final": True,
+                    "language": selected_lang,
+                })
+            except Exception:
+                break
+
+        # Final complete payload
+        try:
+            await websocket.send_json({
+                "type": "complete",
+                "complete": True,
+                "full_transcript": formatted,
+                "diarized": diarized,
+                "raw_transcript": raw,
+                "segment_count": len(diarized),
+                "is_final": True,
+            })
         except Exception:
             pass
 
     except Exception as e:
-        print(f"Gnani STT session error: {e}")
+        print(f"[STT] Transcription/diarization error: {e}")
         try:
             await websocket.send_json({
                 "type": "error",
-                "message": f"STT session error: {str(e)}"
+                "message": f"Transcription failed: {str(e)}",
             })
-            await websocket.close(code=1011)
         except Exception:
             pass

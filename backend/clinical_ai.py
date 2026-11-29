@@ -1555,20 +1555,53 @@ async def generate_clinical_report_ai(
 ) -> Dict[str, Any]:
     """
     Generates structured clinical documentation from consultation transcript using:
-    1. Google Gemini API (if GEMINI_API_KEY configured)
-    2. Groq Cloud API (if GROQ_API_KEY configured)
-    3. OpenAI API (if OPENAI_API_KEY configured)
+    1. OpenAI API (primary — if OPENAI_API_KEY configured)
+    2. Google Gemini API (if GEMINI_API_KEY configured)
+    3. Groq Cloud API (if GROQ_API_KEY configured)
     4. Deterministic Clinical NLP Extraction (dynamic fallback with zero hallucinations)
     """
     clean_transcript = transcript.strip()
     if not clean_transcript:
         raise ValueError("Cannot generate clinical documentation from an empty transcript.")
 
-    gemini_key = os.getenv("GEMINI_API_KEY")
-    groq_key = os.getenv("GROQ_API_KEY")
-    openai_key = os.getenv("OPENAI_API_KEY")
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
 
-    # 1. Try Google Gemini API if configured
+    # 1. Try OpenAI API first (primary provider)
+    if openai_key:
+        try:
+            base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+            model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+            print(f"[Clinical AI] Generating EMR with OpenAI ({model})")
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                res = await client.post(
+                    f"{base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {openai_key}"},
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": CLINICAL_SYSTEM_PROMPT},
+                            {"role": "user", "content": f"CONSULTATION TRANSCRIPT:\n{clean_transcript}"}
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.1
+                    }
+                )
+                if res.status_code == 200:
+                    data = res.json()
+                    content = data["choices"][0]["message"]["content"]
+                    parsed = json.loads(content)
+                    parsed["model_used"] = model
+                    parsed.setdefault("doctor_name", doctor_name)
+                    parsed.setdefault("patient_name", patient_name)
+                    return parsed
+                else:
+                    print(f"[Clinical AI] OpenAI returned {res.status_code}: {res.text[:200]}")
+        except Exception as e:
+            print(f"[Clinical AI] OpenAI generation error: {e}, attempting next provider")
+
+    # 2. Try Google Gemini API if configured
     if gemini_key:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
@@ -1580,7 +1613,7 @@ async def generate_clinical_report_ai(
                     "temperature": 0.1
                 }
             }
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 res = await client.post(url, json=payload)
                 if res.status_code == 200:
                     data = res.json()
@@ -1593,10 +1626,10 @@ async def generate_clinical_report_ai(
         except Exception as e:
             print(f"[Clinical AI] Gemini generation error: {e}, attempting next provider")
 
-    # 2. Try Groq API if configured
+    # 3. Try Groq API if configured
     if groq_key:
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 res = await client.post(
                     "https://api.groq.com/openai/v1/chat/completions",
                     headers={"Authorization": f"Bearer {groq_key}"},
@@ -1619,37 +1652,7 @@ async def generate_clinical_report_ai(
                     parsed.setdefault("patient_name", patient_name)
                     return parsed
         except Exception as e:
-            print(f"[Clinical AI] Groq generation error: {e}, attempting next provider")
-
-    # 3. Try OpenAI API if configured
-    if openai_key:
-        try:
-            base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-            model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                res = await client.post(
-                    f"{base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {openai_key}"},
-                    json={
-                        "model": model,
-                        "messages": [
-                            {"role": "system", "content": CLINICAL_SYSTEM_PROMPT},
-                            {"role": "user", "content": f"CONSULTATION TRANSCRIPT:\n{clean_transcript}"}
-                        ],
-                        "response_format": {"type": "json_object"},
-                        "temperature": 0.1
-                    }
-                )
-                if res.status_code == 200:
-                    data = res.json()
-                    content = data["choices"][0]["message"]["content"]
-                    parsed = json.loads(content)
-                    parsed["model_used"] = model
-                    parsed.setdefault("doctor_name", doctor_name)
-                    parsed.setdefault("patient_name", patient_name)
-                    return parsed
-        except Exception as e:
-            print(f"[Clinical AI] OpenAI generation error: {e}, falling back to deterministic extractor")
+            print(f"[Clinical AI] Groq generation error: {e}, falling back to deterministic extractor")
 
     # 4. Deterministic Clinical NLP Extraction (Grounded, reliable dynamic fallback)
     report = extract_fallback_clinical_report(clean_transcript, patient_name, doctor_name)
@@ -1664,13 +1667,13 @@ async def call_external_llm_chatbot(
 ) -> Optional[str]:
     """
     Attempts to generate a clinical chatbot response using configured LLMs:
-    1. Google Gemini API (GEMINI_API_KEY)
-    2. Groq Cloud API (GROQ_API_KEY)
-    3. OpenAI API (OPENAI_API_KEY)
+    1. OpenAI API (primary — OPENAI_API_KEY)
+    2. Google Gemini API (GEMINI_API_KEY)
+    3. Groq Cloud API (GROQ_API_KEY)
     """
-    gemini_key = os.getenv("GEMINI_API_KEY")
-    groq_key = os.getenv("GROQ_API_KEY")
-    openai_key = os.getenv("OPENAI_API_KEY")
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
 
     LANG_NAME_MAP = {
         "en": "English", "hi": "Hindi", "mr": "Marathi", "ta": "Tamil", "te": "Telugu",
@@ -1684,7 +1687,38 @@ async def call_external_llm_chatbot(
         f"Do not mix languages unnecessarily."
     )
 
-    # 1. Google Gemini
+    # 1. OpenAI (primary provider)
+    if openai_key:
+        try:
+            base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+            model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+            messages = [{"role": "system", "content": full_system}]
+            if conversation_history:
+                for turn in conversation_history[-6:]:
+                    r = "assistant" if turn.get("role") in ["assistant", "model"] else "user"
+                    messages.append({"role": r, "content": turn.get("content", "")})
+            messages.append({"role": "user", "content": user_query})
+
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                res = await client.post(
+                    f"{base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {openai_key}"},
+                    json={
+                        "model": model,
+                        "messages": messages,
+                        "temperature": 0.35,
+                        "max_tokens": 800
+                    }
+                )
+                if res.status_code == 200:
+                    data = res.json()
+                    text = data["choices"][0]["message"]["content"].strip()
+                    if text:
+                        return text
+        except Exception as e:
+            print(f"[Chatbot AI] OpenAI error: {e}, trying next provider")
+
+    # 2. Google Gemini
     if gemini_key:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
@@ -1715,7 +1749,7 @@ async def call_external_llm_chatbot(
         except Exception as e:
             print(f"[Chatbot AI] Gemini error: {e}, trying next provider")
 
-    # 2. Groq Cloud
+    # 3. Groq Cloud
     if groq_key:
         try:
             messages = [{"role": "system", "content": full_system}]
@@ -1742,38 +1776,7 @@ async def call_external_llm_chatbot(
                     if text:
                         return text
         except Exception as e:
-            print(f"[Chatbot AI] Groq error: {e}, trying next provider")
-
-    # 3. OpenAI
-    if openai_key:
-        try:
-            base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-            model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-            messages = [{"role": "system", "content": full_system}]
-            if conversation_history:
-                for turn in conversation_history[-6:]:
-                    r = "assistant" if turn.get("role") in ["assistant", "model"] else "user"
-                    messages.append({"role": r, "content": turn.get("content", "")})
-            messages.append({"role": "user", "content": user_query})
-
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                res = await client.post(
-                    f"{base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {openai_key}"},
-                    json={
-                        "model": model,
-                        "messages": messages,
-                        "temperature": 0.35,
-                        "max_tokens": 800
-                    }
-                )
-                if res.status_code == 200:
-                    data = res.json()
-                    text = data["choices"][0]["message"]["content"].strip()
-                    if text:
-                        return text
-        except Exception as e:
-            print(f"[Chatbot AI] OpenAI error: {e}")
+            print(f"[Chatbot AI] Groq error: {e}")
 
     return None
 

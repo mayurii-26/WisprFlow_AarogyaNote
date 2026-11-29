@@ -9,7 +9,6 @@ export const DOCTOR_PRIMARY_ROUTES: NavRouteMeta[] = [
     { id: "patients", label: "Patients", href: "/doctor/patients" },
     { id: "consultation", label: "New Consultation", href: "/doctor/consultation" },
     { id: "history", label: "Consultation History", href: "/doctor/history" },
-    { id: "reports", label: "Clinical Reports", href: "/doctor/reports" },
 ];
 
 export const DOCTOR_ACCOUNT_ROUTES: NavRouteMeta[] = [

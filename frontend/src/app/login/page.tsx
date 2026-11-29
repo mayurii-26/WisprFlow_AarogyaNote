@@ -4,7 +4,6 @@ import { useState, useEffect, Suspense, FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
-import AuthBrandPanel from "@/components/AuthBrandPanel";
 import Link from "next/link";
 import {
     DEFAULT_EMAIL_COOLDOWN_SECONDS,
@@ -15,13 +14,13 @@ import {
     setCooldownSeconds,
 } from "@/lib/authErrors";
 
-type Role = "doctor" | "patient";
+type Role = "doctor";
 
 function LoginFormContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { refreshSession } = useAuth();
-    const [role, setRole] = useState<Role>("doctor");
+    const role: Role = "doctor";
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
@@ -133,17 +132,13 @@ function LoginFormContent() {
 
             // Role-exclusivity check (fresh server read, not stale JWT)
             const { data: { user: freshUser } } = await supabase.auth.getUser();
-            const storedRole = freshUser?.user_metadata?.role as Role | undefined;
+            const storedRole = freshUser?.user_metadata?.role as string | undefined;
 
             if (!storedRole) {
-                await supabase.auth.updateUser({ data: { role } });
-            } else if (storedRole !== role) {
+                await supabase.auth.updateUser({ data: { role: "doctor" } });
+            } else if (storedRole === "patient") {
                 await supabase.auth.signOut();
-                const expected = storedRole === "doctor" ? "Doctor" : "Patient";
-                setError(
-                    `This email is registered as a ${expected} account. ` +
-                    `Please select "${expected}" above to sign in.`
-                );
+                setError("Patient accounts cannot log in here. This portal is for doctors only.");
                 return;
             }
 
@@ -153,19 +148,17 @@ function LoginFormContent() {
                     freshUser.user_metadata?.name ||
                     freshUser.email?.split("@")[0] ||
                     "User";
-                const resolvedRole = storedRole || role;
                 await supabase
                     .from("user_profiles")
                     .upsert(
-                        { id: freshUser.id, name: displayName, role: resolvedRole },
+                        { id: freshUser.id, name: displayName, role: "doctor" },
                         { onConflict: "id", ignoreDuplicates: true }
                     );
             }
 
             await refreshSession();
             setSuccess("Login successful! Redirecting…");
-            const destination = role === "doctor" ? "/doctor/dashboard" : "/patient/dashboard";
-            router.replace(destination);
+            router.replace("/doctor/dashboard");
             router.refresh();
         } catch {
             setError("Something went wrong. Please try again.");
@@ -175,54 +168,13 @@ function LoginFormContent() {
     }
 
     return (
-        <div className="auth-page">
-            <AuthBrandPanel />
-
-            <main className="auth-form-panel">
+        <div className="auth-page" style={{ gridTemplateColumns: "1fr" }}>
+            <main className="auth-form-panel" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <div className="auth-form-card">
                     <div className="auth-form-header">
-                        <span className="auth-form-kicker">Account Access</span>
+                        <span className="auth-form-kicker">Doctor Portal</span>
                         <h2>Sign in to AarogyaNote</h2>
-                        <p>Select your portal role and enter your registered credentials.</p>
-                    </div>
-
-                    {/* Visual Role Selector Cards */}
-                    <div className="auth-role-grid" role="group" aria-label="Select portal role">
-                        <button
-                            type="button"
-                            className={`auth-role-card${role === "doctor" ? " active" : ""}`}
-                            onClick={() => setRole("doctor")}
-                        >
-                            <div className="auth-role-icon" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                                    <polyline points="14 2 14 8 20 8" />
-                                    <line x1="12" y1="18" x2="12" y2="12" />
-                                    <line x1="9" y1="15" x2="15" y2="15" />
-                                </svg>
-                            </div>
-                            <div>
-                                <div className="auth-role-title">Doctor</div>
-                                <div className="auth-role-sub">PHC physician or clinician</div>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`auth-role-card${role === "patient" ? " active" : ""}`}
-                            onClick={() => setRole("patient")}
-                        >
-                            <div className="auth-role-icon" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                                    <circle cx="12" cy="7" r="4" />
-                                </svg>
-                            </div>
-                            <div>
-                                <div className="auth-role-title">Patient</div>
-                                <div className="auth-role-sub">Visits &amp; health records</div>
-                            </div>
-                        </button>
+                        <p>Enter your registered credentials to access your clinical workspace.</p>
                     </div>
 
                     <form onSubmit={handleSubmit} noValidate>
@@ -295,7 +247,7 @@ function LoginFormContent() {
                             {loading ? (
                                 <span className="auth-spinner" />
                             ) : (
-                                `Sign In to ${role === "doctor" ? "Doctor Workspace" : "Patient Portal"}`
+                                "Sign In to Doctor Workspace"
                             )}
                         </button>
 

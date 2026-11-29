@@ -285,22 +285,137 @@ export interface RegisteredPatient {
 }
 
 /**
+ * Fetches patients who have previously had a consultation with the given doctor.
+ * Looks up distinct patient_ids from video_calls and transcriptions, then resolves
+ * their names and details from user_profiles.
+ */
+export async function getPatientsByDoctor(doctorId: string): Promise<RegisteredPatient[]> {
+    if (!doctorId) return [];
+    try {
+        const supabase = createClient();
+
+        // Collect distinct patient IDs from video_calls
+        const { data: calls } = await supabase
+            .from("video_calls")
+            .select("patient_id")
+            .eq("doctor_id", doctorId);
+
+        // Collect distinct patient IDs from transcriptions
+        const { data: txns } = await supabase
+            .from("transcriptions")
+            .select("patient_id")
+            .eq("doctor_id", doctorId);
+
+        const patientIds = Array.from(
+            new Set([
+                ...(calls || []).map((r: any) => r.patient_id),
+                ...(txns || []).map((r: any) => r.patient_id),
+            ])
+        ).filter(Boolean);
+
+        if (patientIds.length === 0) return [];
+
+        // Resolve profiles for those patient IDs
+        const { data: profiles, error } = await supabase
+            .from("user_profiles")
+            .select("id, name, role, phone, created_at")
+            .in("id", patientIds)
+            .order("name", { ascending: true });
+
+        if (error) {
+            console.error("getPatientsByDoctor profile fetch error:", error.message);
+            return [];
+        }
+
+        return (profiles || []) as RegisteredPatient[];
+    } catch (err) {
+        console.error("getPatientsByDoctor exception:", err instanceof Error ? err.message : err);
+        return [];
+    }
+}
+
+/**
+ * Creates a new patient profile via the backend (service-role), bypassing RLS.
+ * Falls back to null on any failure — the caller degrades to a local session patient.
+ */
+export async function createPatientProfile(params: {
+    name: string;
+    phone?: string;
+    age?: number;
+    gender?: string;
+    doctorId: string;
+}): Promise<RegisteredPatient | null> {
+    try {
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/patients/register`, {
+            method: "POST",
+            headers: getAuthHeaders(accessToken),
+            body: JSON.stringify({
+                name: params.name,
+                phone: params.phone || null,
+                age: params.age || null,
+                gender: params.gender || null,
+                doctor_id: params.doctorId,
+            }),
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            console.error("createPatientProfile backend error:", err.detail || res.status);
+            return null;
+        }
+
+        const data = await res.json();
+        return data as RegisteredPatient;
+    } catch (err) {
+        console.error("createPatientProfile exception:", err instanceof Error ? err.message : err);
+        return null;
+    }
+}
+
+/**
  * Fetches all registered patients from the system user base.
  * Used by doctors to select patients for direct clinical consultations.
  */
 export async function getRegisteredPatients(): Promise<RegisteredPatient[]> {
-    const supabase = createClient();
-    const { data: profiles, error } = await supabase
-        .from("user_profiles")
-        .select("id, name, role, phone, created_at")
-        .eq("role", "patient")
-        .order("name", { ascending: true });
+    try {
+        const supabase = createClient();
+        
+        // Check if Supabase is properly configured
+        if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+            console.warn("Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local");
+            return [];
+        }
 
-    if (error) {
-        console.error("Error fetching registered patients:", error);
+        console.log("Attempting to fetch patients from user_profiles table...");
+
+        const { data: profiles, error, status } = await supabase
+            .from("user_profiles")
+            .select("id, name, role, phone, created_at")
+            .eq("role", "patient")
+            .order("name", { ascending: true });
+
+        if (error) {
+            // Supabase PostgrestError properties are non-enumerable, so spreading
+            // the object or JSON.stringify() both produce "{}". Log each field directly.
+            console.error(
+                `Supabase query error [status ${status}] — ` +
+                `message: "${error.message}" | code: "${error.code}" | ` +
+                `details: "${error.details}" | hint: "${error.hint}"`
+            );
+            return [];
+        }
+
+        console.log("Successfully fetched patients:", profiles?.length || 0);
+        return (profiles || []) as RegisteredPatient[];
+    } catch (err) {
+        console.error("Exception while fetching registered patients:", {
+            error: err,
+            message: err instanceof Error ? err.message : String(err),
+            stack: err instanceof Error ? err.stack : undefined,
+        });
         return [];
     }
-    return (profiles || []) as RegisteredPatient[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1627,6 +1742,41 @@ export interface CompletedConsultation {
 
 // In-memory set to prevent double saving during the same session
 const savedRoomsCache = new Set<string>();
+
+/** Keys used for sessionStorage consultation cache */
+const SESSION_STORE_KEY = "an_sessions_v1";
+
+export interface SessionRecord {
+    roomId: string;
+    doctorId: string;
+    patientId: string;
+    patientName: string;
+    doctorName: string;
+    transcript: string;
+    durationSecs: number;
+    createdAt: string;
+    report?: any; // ClinicalReport shape, stored as-is
+}
+
+/** Save a completed session (transcript + report) to sessionStorage */
+export function saveSessionLocally(record: SessionRecord): void {
+    if (typeof window === "undefined") return;
+    try {
+        const existing: SessionRecord[] = JSON.parse(sessionStorage.getItem(SESSION_STORE_KEY) || "[]");
+        const idx = existing.findIndex((r) => r.roomId === record.roomId);
+        if (idx >= 0) existing[idx] = record;
+        else existing.unshift(record);
+        sessionStorage.setItem(SESSION_STORE_KEY, JSON.stringify(existing.slice(0, 100)));
+    } catch { }
+}
+
+/** Load all locally stored sessions */
+export function loadLocalSessions(): SessionRecord[] {
+    if (typeof window === "undefined") return [];
+    try {
+        return JSON.parse(sessionStorage.getItem(SESSION_STORE_KEY) || "[]");
+    } catch { return []; }
+}
 
 /**
  * Persists completed consultation transcript into Supabase transcriptions table.

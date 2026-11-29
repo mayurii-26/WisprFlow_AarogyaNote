@@ -78,15 +78,11 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
     // Route protection — only runs AFTER initial auth check
     useEffect(() => {
-        if (!initialized) return;
-
-        const isPublicRoute = PUBLIC_ROUTES.includes(pathname);
-
-        if (!user && !isPublicRoute) {
-            router.replace("/login");
+        if (!initialized || user || PUBLIC_ROUTES.includes(pathname)) {
+            return; // Don't redirect if: loading, authenticated, or on public route
         }
-        // Don't auto-redirect authenticated users away from login/signup
-        // They'll be redirected after form submission instead
+        // Only redirect unauthenticated users away from protected routes
+        router.replace("/login");
     }, [user, initialized, pathname, router]);
 
     const signOut = useCallback(async () => {
@@ -108,37 +104,41 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     }, [user, router]);
 
     // Show loading only on initial mount
+    const contextValue = { user, loading, signOut, refreshSession };
+
     if (!initialized) {
         return (
-            <div style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minHeight: "100vh",
-                background: "#F5F1E8",
-                fontFamily: "'Inter', sans-serif",
-                color: "#34443C",
-                fontSize: "0.9rem",
-            }}>
-                <div style={{ textAlign: "center" }}>
-                    <div style={{
-                        width: 36,
-                        height: 36,
-                        border: "3px solid #DFE6DC",
-                        borderTopColor: "#173F35",
-                        borderRadius: "50%",
-                        animation: "spin 0.8s linear infinite",
-                        margin: "0 auto 12px",
-                    }} />
-                    Loading AarogyaNote...
+            <AuthContext.Provider value={contextValue}>
+                <div style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    minHeight: "100vh",
+                    background: "#F5F1E8",
+                    fontFamily: "'Inter', sans-serif",
+                    color: "#34443C",
+                    fontSize: "0.9rem",
+                }}>
+                    <div style={{ textAlign: "center" }}>
+                        <div style={{
+                            width: 36,
+                            height: 36,
+                            border: "3px solid #DFE6DC",
+                            borderTopColor: "#173F35",
+                            borderRadius: "50%",
+                            animation: "spin 0.8s linear infinite",
+                            margin: "0 auto 12px",
+                        }} />
+                        Loading AarogyaNote...
+                    </div>
+                    <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
                 </div>
-                <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-            </div>
+            </AuthContext.Provider>
         );
     }
 
     return (
-        <AuthContext.Provider value={{ user, loading, signOut, refreshSession }}>
+        <AuthContext.Provider value={contextValue}>
             {children}
         </AuthContext.Provider>
     );

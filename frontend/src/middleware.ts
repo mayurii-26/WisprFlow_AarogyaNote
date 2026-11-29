@@ -7,7 +7,11 @@ export async function middleware(request: NextRequest) {
         request: { headers: request.headers },
     });
 
-    // Build a server-side Supabase client that can read cookies
+    // Redirect any legacy /patient/* routes — patients are not app users
+    if (pathname.startsWith("/patient")) {
+        return NextResponse.redirect(new URL("/doctor/dashboard", request.url));
+    }
+
     const supabase = createServerClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -28,34 +32,17 @@ export async function middleware(request: NextRequest) {
         }
     );
 
-    // Fetch the current session (refreshes tokens automatically)
     const { data: { user } } = await supabase.auth.getUser();
 
-    const isDoctorRoute = pathname.startsWith("/doctor");
-    const isPatientRoute = pathname.startsWith("/patient");
-
-    // ── Not logged in → send to login ──────────────────────────────────────
-    if ((isDoctorRoute || isPatientRoute) && !user) {
+    // Not logged in → send to login
+    if (pathname.startsWith("/doctor") && !user) {
         return NextResponse.redirect(new URL("/login", request.url));
     }
 
     if (user) {
-        const role = user.user_metadata?.role as string | undefined;
-
-        // ── Doctor visiting patient routes → redirect to doctor dashboard ──
-        if (isPatientRoute && role === "doctor") {
-            return NextResponse.redirect(new URL("/doctor/dashboard", request.url));
-        }
-
-        // ── Patient visiting doctor routes → redirect to patient dashboard ──
-        if (isDoctorRoute && role === "patient") {
-            return NextResponse.redirect(new URL("/patient/dashboard", request.url));
-        }
-
-        // ── Logged-in user visiting /login or /signup → send to their dash ──
+        // Logged-in user visiting /login or /signup → send to doctor dashboard
         if (pathname === "/login" || pathname === "/signup") {
-            const destination = role === "doctor" ? "/doctor/dashboard" : "/patient/dashboard";
-            return NextResponse.redirect(new URL(destination, request.url));
+            return NextResponse.redirect(new URL("/doctor/dashboard", request.url));
         }
     }
 
@@ -68,6 +55,6 @@ export const config = {
         "/patient/:path*",
         "/login",
         "/signup",
-        "/dashboard/:path*",  // keep old path guarded too
+        "/dashboard/:path*",
     ],
 };

@@ -121,10 +121,7 @@ export default function Sidebar({ isMobileOpen = false, onCloseMobile }: Sidebar
                         </div>
                     </Link>
 
-                    <div className="sidebar-workspace-pill">
-                        <span>{isPatientWorkspace ? "Patient Workspace" : "Doctor Command"}</span>
-                        <span className="sidebar-workspace-dot" aria-hidden="true" />
-                    </div>
+
                 </div>
 
                 {/* Primary & Account Navigation */}
@@ -160,20 +157,54 @@ export default function Sidebar({ isMobileOpen = false, onCloseMobile }: Sidebar
                     ))}
                 </nav>
 
-                {/* Identity Card & Sign Out */}
+                {/* Identity footer */}
                 <div className="sidebar-footer">
-                    <Link
-                        href={profileHref}
-                        onClick={onCloseMobile}
-                        className="sidebar-user"
-                        style={{ textDecoration: "none" }}
-                    >
-                        <div className="sidebar-avatar">{initials}</div>
-                        <div className="sidebar-user-info">
-                            <div className="name">{displayName}</div>
-                            <div className="role">{roleLabel}</div>
+                    <div style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        padding: "10px 14px",
+                        borderRadius: "var(--an-radius-sm)",
+                        background: "var(--an-sage-pale)",
+                        marginBottom: "8px",
+                    }}>
+                        <div style={{
+                            width: "34px",
+                            height: "34px",
+                            borderRadius: "50%",
+                            background: "var(--an-forest)",
+                            color: "#fff",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontWeight: 700,
+                            fontSize: "0.78rem",
+                            flexShrink: 0,
+                            letterSpacing: "0.02em",
+                        }}>
+                            {initials}
                         </div>
-                    </Link>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{
+                                fontWeight: 700,
+                                fontSize: "0.84rem",
+                                color: "var(--an-text-strong)",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                            }}>
+                                {displayName}
+                            </div>
+                            <div style={{
+                                fontSize: "0.72rem",
+                                color: "var(--an-muted)",
+                                marginTop: "1px",
+                            }}>
+                                {roleLabel}
+                            </div>
+                        </div>
+                    </div>
+
                     <button type="button" className="logout-btn" onClick={signOut} aria-label="Sign out">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />

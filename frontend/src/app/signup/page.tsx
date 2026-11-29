@@ -4,7 +4,6 @@ import { useState, useEffect, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
-import AuthBrandPanel from "@/components/AuthBrandPanel";
 import Link from "next/link";
 import {
     DEFAULT_EMAIL_COOLDOWN_SECONDS,
@@ -14,12 +13,12 @@ import {
     setCooldownSeconds,
 } from "@/lib/authErrors";
 
-type Role = "doctor" | "patient";
+type Role = "doctor";
 
 export default function SignUpPage() {
     const router = useRouter();
     const { refreshSession } = useAuth();
-    const [role, setRole] = useState<Role>("doctor");
+    const role: Role = "doctor";
     const [fullName, setFullName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -106,7 +105,6 @@ export default function SignUpPage() {
 
             if (data.session) {
                 const activeUser = data.session.user ?? data.user;
-                const resolvedRole = (activeUser?.user_metadata?.role as Role | undefined) ?? role;
                 const resolvedName =
                     activeUser?.user_metadata?.full_name ||
                     activeUser?.user_metadata?.name ||
@@ -116,35 +114,15 @@ export default function SignUpPage() {
                     await supabase
                         .from("user_profiles")
                         .upsert(
-                            { id: activeUser.id, name: resolvedName, role: resolvedRole },
+                            { id: activeUser.id, name: resolvedName, role: "doctor" },
                             { onConflict: "id" }
                         );
-                    if (resolvedRole === "patient") {
-                        await supabase
-                            .from("patients")
-                            .upsert(
-                                {
-                                    id: activeUser.id,
-                                    user_profile_id: activeUser.id,
-                                    full_name: resolvedName,
-                                    email: activeUser.email ?? cleanEmail,
-                                    is_walkin: false,
-                                },
-                                { onConflict: "id", ignoreDuplicates: true }
-                            );
-                    }
                 }
 
                 await refreshSession();
                 setPendingVerificationEmail(null);
                 setSuccess("Account created! Redirecting…");
-                const destination =
-                    resolvedRole === "doctor"
-                        ? "/doctor/dashboard"
-                        : resolvedRole === "patient"
-                          ? "/patient/dashboard"
-                          : "/auth/role-select";
-                router.replace(destination);
+                router.replace("/doctor/dashboard");
                 router.refresh();
             } else {
                 setPendingVerificationEmail(cleanEmail);
@@ -217,13 +195,8 @@ export default function SignUpPage() {
     );
 
     return (
-        <div className="auth-page">
-            <AuthBrandPanel
-                headline="Purpose-built voice documentation for modern clinics &amp; patients."
-                subtitle="Join AarogyaNote as a clinical provider to record and approve structured encounters, or register as a patient to book consultations and access verified EMR summaries."
-            />
-
-            <main className="auth-form-panel">
+        <div className="auth-page" style={{ gridTemplateColumns: "1fr" }}>
+            <main className="auth-form-panel" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <div className="auth-form-card">
                     <div className="auth-form-header">
                         <span className="auth-form-kicker">
@@ -233,7 +206,7 @@ export default function SignUpPage() {
                         <p>
                             {pendingVerificationEmail
                                 ? "One step left to activate your clinical workspace access"
-                                : "Choose your account type and enter your details below"}
+                                : "Enter your details below to create a doctor account"}
                         </p>
                     </div>
 
@@ -274,48 +247,6 @@ export default function SignUpPage() {
                         </div>
                     ) : (
                         <>
-                            {/* Distinct Role Selection Cards */}
-                            <div style={{ marginBottom: "6px", fontSize: "0.78rem", fontWeight: 600, color: "var(--an-text-strong)" }}>
-                                I am registering as a
-                            </div>
-                            <div className="auth-role-grid" role="group" aria-label="Choose registration role">
-                                <button
-                                    type="button"
-                                    className={`auth-role-card${role === "doctor" ? " active" : ""}`}
-                                    onClick={() => setRole("doctor")}
-                                >
-                                    <div className="auth-role-icon" aria-hidden="true">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                                            <polyline points="14 2 14 8 20 8" />
-                                            <line x1="12" y1="18" x2="12" y2="12" />
-                                            <line x1="9" y1="15" x2="15" y2="15" />
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <div className="auth-role-title">Doctor</div>
-                                        <div className="auth-role-sub">Dictate notes &amp; sign clinical EMRs</div>
-                                    </div>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    className={`auth-role-card${role === "patient" ? " active" : ""}`}
-                                    onClick={() => setRole("patient")}
-                                >
-                                    <div className="auth-role-icon" aria-hidden="true">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                                            <circle cx="12" cy="7" r="4" />
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <div className="auth-role-title">Patient</div>
-                                        <div className="auth-role-sub">Consult doctors &amp; view reports</div>
-                                    </div>
-                                </button>
-                            </div>
-
                             <form onSubmit={handleSubmit} noValidate>
                                 <div className="auth-field">
                                     <label htmlFor="fullName">Full Name</label>
@@ -408,7 +339,7 @@ export default function SignUpPage() {
                                     ) : cooldownSeconds > 0 ? (
                                         `Please wait (${cooldownSeconds}s)`
                                     ) : (
-                                        `Create ${role === "doctor" ? "Doctor" : "Patient"} Account`
+                                        "Create Doctor Account"
                                     )}
                                 </button>
 

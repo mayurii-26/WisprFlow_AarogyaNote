@@ -1,56 +1,130 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import ClinicalReportModal from "@/components/ClinicalReportModal";
+import { createClient } from "@/lib/supabase";
 import {
-    loadDemoConsultations,
-    loadDemoPatients,
-    toClinicalReport,
-    type DemoPatient,
-    type StructuredConsultationNote,
-} from "@/lib/demoClinicalData";
-import type { ClinicalReport } from "@/lib/consultationService";
+    getClinicalReports,
+    getConsultationHistory,
+    type ClinicalReport,
+    type CompletedConsultation,
+} from "@/lib/consultationService";
+
+interface PatientProfile {
+    id: string;
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+    created_at?: string;
+    patient_code?: string | null;
+    age?: number | null;
+    gender?: string | null;
+    blood_group?: string | null;
+    allergies?: string[] | null;
+    chronic_conditions?: string[] | null;
+    medical_history?: string | null;
+}
 
 export default function PatientProfilePage() {
     const params = useParams<{ id: string }>();
     const { user } = useAuth();
     const patientId = decodeURIComponent(params?.id || "");
 
-    const [patient, setPatient] = useState<DemoPatient | null>(null);
-    const [consultations, setConsultations] = useState<StructuredConsultationNote[]>([]);
-    const [activeModalReport, setActiveModalReport] = useState<ClinicalReport | null>(null);
-    const [loaded, setLoaded] = useState(false);
-
-    useEffect(() => {
-        queueMicrotask(() => {
-            const allPatients = loadDemoPatients();
-            const found = allPatients.find((p) => p.id === patientId) || null;
-            setPatient(found);
-
-            const allNotes = loadDemoConsultations();
-            setConsultations(allNotes.filter((n) => n.patientId === patientId));
-            setLoaded(true);
-        });
-    }, [patientId]);
+    const [patient, setPatient] = useState<PatientProfile | null>(null);
+    const [consultations, setConsultations] = useState<CompletedConsultation[]>([]);
+    const [reports, setReports] = useState<ClinicalReport[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [notFound, setNotFound] = useState(false);
+    const [activeReport, setActiveReport] = useState<ClinicalReport | null>(null);
 
     const clinicianName =
-        user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Attending Clinician";
+        user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Doctor";
 
-    const sortedConsultations = useMemo(
-        () => [...consultations].sort((a, b) => b.date.localeCompare(a.date)),
-        [consultations]
-    );
+    const loadData = useCallback(async () => {
+        if (!patientId) return;
+        setLoading(true);
+        try {
+            const supabase = createClient();
 
-    if (loaded && !patient) {
+            // 1. Try user_profiles first
+            const { data: profileData } = await supabase
+                .from("user_profiles")
+                .select("id, name, phone, created_at")
+                .eq("id", patientId)
+                .maybeSingle();
+
+            // 2. Try patients table for extended demographics
+            const { data: patientData } = await supabase
+                .from("patients")
+                .select(
+                    "patient_code, age, gender, blood_group, allergies, chronic_conditions, medical_history"
+                )
+                .eq("user_profile_id", patientId)
+                .maybeSingle();
+
+            if (!profileData) {
+                setNotFound(true);
+                setLoading(false);
+                return;
+            }
+
+            setPatient({
+                id: profileData.id,
+                name: profileData.name || "Unknown Patient",
+                phone: profileData.phone || null,
+                created_at: profileData.created_at,
+                ...(patientData || {}),
+            });
+
+            // 3. Load consultations and reports for this patient
+            const [consultationData, reportData] = await Promise.all([
+                getConsultationHistory(patientId, "patient"),
+                getClinicalReports(patientId, "patient"),
+            ]);
+            setConsultations(consultationData);
+            setReports(reportData);
+        } catch (err) {
+            console.error("Failed to load patient profile:", err);
+        } finally {
+            setLoading(false);
+        }
+    }, [patientId]);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    if (loading) {
         return (
-            <div className="card" style={{ maxWidth: "600px", margin: "40px auto", textAlign: "center" }}>
+            <div
+                style={{ padding: "40px", textAlign: "center", color: "var(--an-muted)" }}
+            >
+                Loading patient profile…
+            </div>
+        );
+    }
+
+    if (notFound || !patient) {
+        return (
+            <div
+                className="card"
+                style={{ maxWidth: "600px", margin: "40px auto", textAlign: "center" }}
+            >
                 <div className="card-body">
-                    <h2 style={{ margin: "0 0 8px", color: "var(--an-forest)" }}>Patient Not Found</h2>
-                    <p style={{ color: "var(--an-muted)", fontSize: "0.88rem", marginBottom: "16px" }}>
-                        No demonstration patient record matches ID <code>{patientId}</code>.
+                    <h2 style={{ margin: "0 0 8px", color: "var(--an-forest)" }}>
+                        Patient Not Found
+                    </h2>
+                    <p
+                        style={{
+                            color: "var(--an-muted)",
+                            fontSize: "0.88rem",
+                            marginBottom: "16px",
+                        }}
+                    >
+                        No patient record found for ID <code>{patientId}</code>.
                     </p>
                     <Link href="/doctor/patients" className="an-btn-primary">
                         ← Back to Patient Directory
@@ -60,33 +134,54 @@ export default function PatientProfilePage() {
         );
     }
 
-    if (!patient) {
-        return <div style={{ padding: "40px", textAlign: "center", color: "var(--an-muted)" }}>Loading patient dossier...</div>;
-    }
+    const initials = patient.name
+        .split(" ")
+        .map((s) => s[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase();
 
     return (
         <div style={{ paddingBottom: "36px" }}>
-            {/* Integrated Patient Chart Hero Dossier */}
-            <section className="an-hero-banner" aria-label="Patient dossier summary">
-                <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
-                    <div className="patient-avatar">
-                        {patient.name
-                            .split(" ")
-                            .map((s) => s[0])
-                            .join("")
-                            .slice(0, 2)
-                            .toUpperCase()}
-                    </div>
+            {/* Hero */}
+            <section className="an-hero-banner" aria-label="Patient profile summary">
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "16px",
+                        flexWrap: "wrap",
+                    }}
+                >
+                    <div className="patient-avatar">{initials}</div>
                     <div>
-                        <div className="an-eyebrow">
-                            <span>Patient Chart</span>
-                            <span className="an-pill sage" style={{ textTransform: "none", letterSpacing: 0 }}>Demo Profile</span>
-                        </div>
-                        <h1 style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--an-forest)", margin: 0 }}>
+                        <div className="an-eyebrow">Patient Chart</div>
+                        <h1
+                            style={{
+                                fontSize: "1.5rem",
+                                fontWeight: 700,
+                                color: "var(--an-forest)",
+                                margin: 0,
+                            }}
+                        >
                             {patient.name}
                         </h1>
-                        <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "var(--an-muted)" }}>
-                            ID: <strong style={{ color: "var(--an-text-strong)" }}>{patient.id}</strong> · {patient.age} yrs · {patient.gender} · Blood Group: {patient.bloodGroup}
+                        <p
+                            style={{
+                                margin: "4px 0 0",
+                                fontSize: "0.85rem",
+                                color: "var(--an-muted)",
+                            }}
+                        >
+                            {patient.patient_code && (
+                                <>
+                                    ID: <strong style={{ color: "var(--an-text-strong)" }}>{patient.patient_code}</strong>{" "}
+                                    ·{" "}
+                                </>
+                            )}
+                            {patient.age && `${patient.age} yrs · `}
+                            {patient.gender && `${patient.gender} · `}
+                            {patient.blood_group && `Blood Group: ${patient.blood_group}`}
                         </p>
                     </div>
                 </div>
@@ -104,60 +199,80 @@ export default function PatientProfilePage() {
                 </div>
             </section>
 
-            {/* Allergy Safety Alert Ribbon */}
-            <div
-                style={{
-                    padding: "12px 18px",
-                    marginBottom: "20px",
-                    borderRadius: "var(--an-radius-sm)",
-                    border: `1px solid ${patient.allergies.length > 0 ? "var(--an-error-border)" : "var(--an-warning-border)"}`,
-                    background: patient.allergies.length > 0 ? "var(--an-error-light)" : "var(--an-warning-light)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: "10px",
-                }}
-            >
-                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: "0.8rem", letterSpacing: "0.04em", textTransform: "uppercase", color: patient.allergies.length > 0 ? "var(--an-error)" : "var(--an-warning)" }}>
-                        Allergy Safety:
+            {/* Allergy Alert */}
+            {Array.isArray(patient.allergies) && patient.allergies.length > 0 && (
+                <div
+                    style={{
+                        padding: "12px 18px",
+                        marginBottom: "20px",
+                        borderRadius: "var(--an-radius-sm)",
+                        border: "1px solid var(--an-error-border)",
+                        background: "var(--an-error-light)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        flexWrap: "wrap",
+                    }}
+                >
+                    <strong
+                        style={{
+                            fontSize: "0.8rem",
+                            letterSpacing: "0.04em",
+                            textTransform: "uppercase",
+                            color: "var(--an-error)",
+                        }}
+                    >
+                        Allergy Alert:
                     </strong>
-                    {patient.allergies.length > 0 ? (
-                        patient.allergies.map((a, idx) => (
-                            <span key={idx} className="an-pill red">{a}</span>
-                        ))
-                    ) : (
-                        <span style={{ fontSize: "0.83rem", color: "var(--an-warning)", fontWeight: 600 }}>
-                            Not documented — confirm allergies with patient before prescribing
+                    {patient.allergies.map((a, idx) => (
+                        <span key={idx} className="an-pill red">
+                            {a}
                         </span>
-                    )}
+                    ))}
                 </div>
-            </div>
+            )}
 
             <div className="dashboard-grid">
-                {/* Demographics Grid */}
+                {/* Demographics */}
                 <div className="card">
                     <div className="card-header">
                         <div className="card-header-left">
                             <div className="card-header-icon forest">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                >
                                     <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
                                     <circle cx="12" cy="7" r="4" />
                                 </svg>
                             </div>
                             <div>
                                 <div className="card-title">Demographics &amp; Contact</div>
-                                <div className="card-subtitle">Baseline patient identifiers</div>
+                                <div className="card-subtitle">Patient identifiers</div>
                             </div>
                         </div>
                     </div>
-                    <div className="card-body" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "0.86rem" }}>
+                    <div
+                        className="card-body"
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: "12px",
+                            fontSize: "0.86rem",
+                        }}
+                    >
                         {[
-                            { label: "Phone", value: patient.phone },
-                            { label: "Location", value: patient.location },
-                            { label: "Email", value: patient.email || "Not provided" },
-                            { label: "Last Consultation", value: patient.lastConsultation },
+                            { label: "Phone", value: patient.phone || "Not provided" },
+                            {
+                                label: "Registered",
+                                value: patient.created_at
+                                    ? new Date(patient.created_at).toLocaleDateString("en-IN")
+                                    : "—",
+                            },
+                            { label: "Blood Group", value: patient.blood_group || "Not recorded" },
+                            { label: "Gender", value: patient.gender || "Not specified" },
                         ].map((item) => (
                             <div
                                 key={item.label}
@@ -168,10 +283,24 @@ export default function PatientProfilePage() {
                                     border: "1px solid var(--an-border)",
                                 }}
                             >
-                                <div style={{ color: "var(--an-muted)", fontSize: "0.71rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                                <div
+                                    style={{
+                                        color: "var(--an-muted)",
+                                        fontSize: "0.71rem",
+                                        fontWeight: 700,
+                                        textTransform: "uppercase",
+                                        letterSpacing: "0.05em",
+                                    }}
+                                >
                                     {item.label}
                                 </div>
-                                <div style={{ fontWeight: 600, marginTop: "3px", color: "var(--an-text-strong)" }}>
+                                <div
+                                    style={{
+                                        fontWeight: 600,
+                                        marginTop: "3px",
+                                        color: "var(--an-text-strong)",
+                                    }}
+                                >
                                     {item.value}
                                 </div>
                             </div>
@@ -179,77 +308,135 @@ export default function PatientProfilePage() {
                     </div>
                 </div>
 
-                {/* Medical History & Medications */}
+                {/* Medical history */}
                 <div className="card">
                     <div className="card-header">
                         <div className="card-header-left">
                             <div className="card-header-icon terracotta">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                >
                                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                                 </svg>
                             </div>
                             <div>
-                                <div className="card-title">Chronic Context &amp; Medications</div>
-                                <div className="card-subtitle">Prior diagnoses and active regimen</div>
+                                <div className="card-title">Clinical Context</div>
+                                <div className="card-subtitle">Chronic conditions and history</div>
                             </div>
                         </div>
                     </div>
-                    <div className="card-body" style={{ display: "flex", flexDirection: "column", gap: "14px", fontSize: "0.86rem" }}>
+                    <div
+                        className="card-body"
+                        style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+                    >
                         <div>
-                            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--an-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px" }}>
-                                Past &amp; Chronic Conditions
+                            <div
+                                style={{
+                                    fontSize: "0.72rem",
+                                    fontWeight: 700,
+                                    color: "var(--an-muted)",
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.05em",
+                                    marginBottom: "6px",
+                                }}
+                            >
+                                Chronic Conditions
                             </div>
-                            {patient.medicalHistory.length > 0 ? (
-                                <ul style={{ margin: 0, paddingLeft: "18px", color: "var(--an-text-strong)", lineHeight: 1.65 }}>
-                                    {patient.medicalHistory.map((h, i) => (
+                            {Array.isArray(patient.chronic_conditions) &&
+                            patient.chronic_conditions.length > 0 ? (
+                                <ul
+                                    style={{
+                                        margin: 0,
+                                        paddingLeft: "18px",
+                                        color: "var(--an-text-strong)",
+                                        lineHeight: 1.65,
+                                        fontSize: "0.86rem",
+                                    }}
+                                >
+                                    {patient.chronic_conditions.map((h, i) => (
                                         <li key={i}>{h}</li>
                                     ))}
                                 </ul>
                             ) : (
-                                <span style={{ color: "var(--an-muted)" }}>No medical history recorded.</span>
+                                <span
+                                    style={{ color: "var(--an-muted)", fontSize: "0.86rem" }}
+                                >
+                                    None recorded
+                                </span>
                             )}
                         </div>
-
-                        <div style={{ paddingTop: "10px", borderTop: "1px solid var(--d-border-light)" }}>
-                            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--an-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px" }}>
-                                Current Medications
+                        {patient.medical_history && (
+                            <div
+                                style={{
+                                    paddingTop: "10px",
+                                    borderTop: "1px solid var(--d-border-light)",
+                                    fontSize: "0.86rem",
+                                    color: "var(--an-text-strong)",
+                                }}
+                            >
+                                {patient.medical_history}
                             </div>
-                            <div style={{ color: "var(--an-text-strong)", fontWeight: 500 }}>
-                                {patient.currentMedications.length > 0 ? patient.currentMedications.join(" · ") : "None reported"}
-                            </div>
-                        </div>
+                        )}
                     </div>
                 </div>
 
-                {/* Consultation History */}
+                {/* Consultation timeline */}
                 <div className="card full-width">
                     <div className="card-header">
                         <div className="card-header-left">
                             <div className="card-header-icon info">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                >
                                     <circle cx="12" cy="12" r="10" />
                                     <polyline points="12 6 12 12 16 14" />
                                 </svg>
                             </div>
                             <div>
-                                <div className="card-title">Encounter Timeline ({sortedConsultations.length})</div>
-                                <div className="card-subtitle">Recorded visits and clinical EMR records</div>
+                                <div className="card-title">
+                                    Encounter Timeline ({consultations.length})
+                                </div>
+                                <div className="card-subtitle">
+                                    Recorded visits and approved EMR reports
+                                </div>
                             </div>
                         </div>
                     </div>
                     <div className="card-body">
-                        {sortedConsultations.length === 0 ? (
-                            <div style={{ textAlign: "center", padding: "24px", color: "var(--an-muted)", fontSize: "0.88rem" }}>
-                                No consultations logged for this patient yet.{" "}
-                                <Link href={`/doctor/consultation?patient_id=${encodeURIComponent(patient.id)}`} style={{ color: "var(--an-forest)", fontWeight: 700 }}>
+                        {consultations.length === 0 && reports.length === 0 ? (
+                            <div
+                                style={{
+                                    textAlign: "center",
+                                    padding: "24px",
+                                    color: "var(--an-muted)",
+                                    fontSize: "0.88rem",
+                                }}
+                            >
+                                No consultations recorded for this patient yet.{" "}
+                                <Link
+                                    href={`/doctor/consultation?patient_id=${encodeURIComponent(patient.id)}`}
+                                    style={{ color: "var(--an-forest)", fontWeight: 700 }}
+                                >
                                     Start a voice consultation
                                 </Link>
                             </div>
                         ) : (
-                            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                                {sortedConsultations.map((c) => (
+                            <div
+                                style={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: "12px",
+                                }}
+                            >
+                                {reports.map((r) => (
                                     <div
-                                        key={c.id}
+                                        key={r.id}
                                         style={{
                                             padding: "14px 16px",
                                             borderRadius: "var(--an-radius-sm)",
@@ -263,36 +450,58 @@ export default function PatientProfilePage() {
                                         }}
                                     >
                                         <div>
-                                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                                                <strong style={{ fontSize: "0.92rem", color: "var(--an-text-strong)" }}>
-                                                    {c.chiefComplaint || "Clinical Encounter"}
+                                            <div
+                                                style={{
+                                                    display: "flex",
+                                                    alignItems: "center",
+                                                    gap: "8px",
+                                                    flexWrap: "wrap",
+                                                }}
+                                            >
+                                                <strong
+                                                    style={{
+                                                        fontSize: "0.92rem",
+                                                        color: "var(--an-text-strong)",
+                                                    }}
+                                                >
+                                                    {r.chief_complaint || "Clinical Encounter"}
                                                 </strong>
-                                                <span className={`an-pill ${c.status === "approved" ? "green" : c.status === "pending_review" ? "amber" : "slate"}`}>
-                                                    {c.status === "approved" ? "Approved" : c.status === "pending_review" ? "Pending Review" : "Draft"}
+                                                <span
+                                                    className={`an-pill ${
+                                                        r.status === "approved"
+                                                            ? "green"
+                                                            : "amber"
+                                                    }`}
+                                                >
+                                                    {r.status === "approved"
+                                                        ? "Approved"
+                                                        : "Draft"}
                                                 </span>
                                             </div>
-                                            <div style={{ fontSize: "0.78rem", color: "var(--an-muted)", marginTop: "4px" }}>
-                                                {new Date(c.date).toLocaleString("en-IN")} · {c.clinicianName} · ID: {c.id}
+                                            <div
+                                                style={{
+                                                    fontSize: "0.78rem",
+                                                    color: "var(--an-muted)",
+                                                    marginTop: "4px",
+                                                }}
+                                            >
+                                                {r.consultation_date
+                                                    ? new Date(r.consultation_date).toLocaleString(
+                                                          "en-IN"
+                                                      )
+                                                    : ""}
+                                                {r.doctor_name && ` · ${r.doctor_name}`}
                                             </div>
                                         </div>
 
-                                        <div style={{ display: "flex", gap: "8px" }}>
-                                            <Link
-                                                href={`/doctor/reports?noteId=${encodeURIComponent(c.id)}`}
-                                                className="an-btn-secondary"
-                                                style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-                                            >
-                                                Review &amp; Edit
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                className="an-btn-primary"
-                                                style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-                                                onClick={() => setActiveModalReport(toClinicalReport(c))}
-                                            >
-                                                View Printable EMR
-                                            </button>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            className="an-btn-primary"
+                                            style={{ padding: "6px 12px", fontSize: "0.78rem" }}
+                                            onClick={() => setActiveReport(r)}
+                                        >
+                                            View EMR
+                                        </button>
                                     </div>
                                 ))}
                             </div>
@@ -301,14 +510,14 @@ export default function PatientProfilePage() {
                 </div>
             </div>
 
-            {activeModalReport && (
+            {activeReport && user?.id && (
                 <ClinicalReportModal
-                    report={activeModalReport}
+                    report={activeReport}
                     patientName={patient.name}
                     doctorName={clinicianName}
                     currentUserRole="doctor"
-                    currentUserId={user?.id || "demo-clinician"}
-                    onClose={() => setActiveModalReport(null)}
+                    currentUserId={user.id}
+                    onClose={() => setActiveReport(null)}
                 />
             )}
         </div>

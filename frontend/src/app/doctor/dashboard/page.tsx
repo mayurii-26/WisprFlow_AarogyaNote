@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import {
-    loadDemoConsultations,
-    loadDemoPatients,
-    loadClinicianPreferences,
-    type DemoPatient,
-    type StructuredConsultationNote,
-} from "@/lib/demoClinicalData";
+    getConsultationHistory,
+    getPatientsByDoctor,
+    loadLocalSessions,
+    type CompletedConsultation,
+    type RegisteredPatient,
+    type SessionRecord,
+} from "@/lib/consultationService";
+import { loadClinicianPreferences } from "@/lib/demoClinicalData";
 
-function formatDisplayDate(iso: string) {
+function formatDisplayDate(iso?: string) {
+    if (!iso) return "";
     try {
         return new Date(iso).toLocaleDateString("en-IN", {
             day: "numeric",
@@ -25,62 +28,86 @@ function formatDisplayDate(iso: string) {
 
 export default function DoctorDashboardPage() {
     const { user } = useAuth();
-    const [patients, setPatients] = useState<DemoPatient[]>([]);
-    const [consultations, setConsultations] = useState<StructuredConsultationNote[]>([]);
-    const [clinicName, setClinicName] = useState("AarogyaNote Community Health Clinic");
-    const [specialty, setSpecialty] = useState("General Medicine & Primary Care");
-    const [patientSearch, setPatientSearch] = useState("");
 
-    useEffect(() => {
-        queueMicrotask(() => {
-            setPatients(loadDemoPatients());
-            setConsultations(loadDemoConsultations());
+    const [recentConsultations, setRecentConsultations] = useState<CompletedConsultation[]>([]);
+    const [localSessions, setLocalSessions] = useState<SessionRecord[]>([]);
+    const [patients, setPatients] = useState<RegisteredPatient[]>([]);
+    const [patientSearch, setPatientSearch] = useState("");
+    const [clinicName, setClinicName] = useState("");
+    const [specialty, setSpecialty] = useState("");
+    const [loading, setLoading] = useState(true);
+
+    const loadData = useCallback(async () => {
+        if (!user?.id) return;
+        setLoading(true);
+        try {
+            const local = loadLocalSessions();
+            setLocalSessions(local);
+
+            const [consultations, registeredPatients] = await Promise.all([
+                getConsultationHistory(user.id, "doctor"),
+                getPatientsByDoctor(user.id),
+            ]);
+
+            // Merge DB + local, dedupe by roomId, sort newest first
+            const dbIds = new Set(consultations.map(c => c.roomId || c.id));
+            const localOnly = local.filter(s => !dbIds.has(s.roomId));
+            const allRecent = [
+                ...consultations,
+                ...localOnly.map(s => ({
+                    id: s.roomId,
+                    roomId: s.roomId,
+                    doctorId: s.doctorId,
+                    patientId: s.patientId,
+                    doctorName: s.doctorName,
+                    patientName: s.patientName,
+                    reason: s.report?.chief_complaint || "Voice consultation",
+                    duration: s.durationSecs,
+                    transcript: s.transcript,
+                    createdAt: s.createdAt,
+                    status: "ended",
+                } as CompletedConsultation)),
+            ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+            setRecentConsultations(allRecent.slice(0, 5));
+            setPatients(registeredPatients);
+
             const prefs = loadClinicianPreferences();
             setClinicName(prefs.clinicName);
             setSpecialty(prefs.specialty);
-        });
-    }, []);
+        } catch (err) {
+            console.error("Failed to load dashboard data:", err);
+        } finally {
+            setLoading(false);
+        }
+    }, [user?.id]);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
 
     const clinicianName =
         user?.user_metadata?.full_name ||
         user?.email?.split("@")[0] ||
-        "Attending Clinician";
-    const initials = clinicianName.replace(/^Dr\.?\s*/i, "").substring(0, 2).toUpperCase() || "AN";
+        "Doctor";
+    const initials = clinicianName
+        .replace(/^Dr\.?\s*/i, "")
+        .substring(0, 2)
+        .toUpperCase() || "DR";
 
-    const todayPrefix = new Date().toISOString().slice(0, 10);
-    const completedTodayCount = consultations.filter(
-        (c) => c.date.startsWith(todayPrefix) || c.date.startsWith("2026-11-28")
-    ).length;
-    const pendingReviewCount = consultations.filter(
-        (c) => c.status === "draft" || c.status === "pending_review"
-    ).length;
-    const approvedCount = consultations.filter((c) => c.status === "approved").length;
-
-    const filteredPatients = useMemo(() => {
+    const filteredPatients = patients.filter((p) => {
         const q = patientSearch.trim().toLowerCase();
-        if (!q) return patients.slice(0, 4);
-        return patients.filter(
-            (p) =>
-                p.name.toLowerCase().includes(q) ||
-                p.id.toLowerCase().includes(q) ||
-                p.primaryCondition.toLowerCase().includes(q) ||
-                p.phone.toLowerCase().includes(q)
+        if (!q) return true;
+        return (
+            p.name.toLowerCase().includes(q) ||
+            p.id.toLowerCase().includes(q) ||
+            (p.phone || "").toLowerCase().includes(q)
         );
-    }, [patients, patientSearch]);
-
-    const statusBadge = (status: StructuredConsultationNote["status"]) => {
-        if (status === "approved") {
-            return <span className="an-pill green">Approved</span>;
-        }
-        if (status === "pending_review") {
-            return <span className="an-pill amber">Pending Review</span>;
-        }
-        return <span className="an-pill slate">Draft</span>;
-    };
+    });
 
     return (
         <div style={{ paddingBottom: "36px" }}>
-            {/* Clinical Command Hero */}
+            {/* Hero */}
             <section className="an-hero-banner" aria-label="Clinician command summary">
                 <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0 }}>
                     <div
@@ -101,18 +128,23 @@ export default function DoctorDashboardPage() {
                         {initials}
                     </div>
                     <div style={{ minWidth: 0 }}>
-                        <div className="an-eyebrow">
-                            <span>PHC / HWC Clinical Command</span>
-                            <span className="an-pill sage" style={{ textTransform: "none", letterSpacing: 0 }}>
-                                Demo Session Data
-                            </span>
-                        </div>
-                        <h1 style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--an-forest)", margin: 0, letterSpacing: "-0.02em" }}>
+                        <div className="an-eyebrow">Clinical Dashboard</div>
+                        <h1
+                            style={{
+                                fontSize: "1.5rem",
+                                fontWeight: 700,
+                                color: "var(--an-forest)",
+                                margin: 0,
+                                letterSpacing: "-0.02em",
+                            }}
+                        >
                             Good day, {clinicianName}
                         </h1>
-                        <p style={{ margin: "4px 0 0", fontSize: "0.86rem", color: "var(--an-muted)" }}>
-                            {specialty} · {clinicName}
-                        </p>
+                        {(specialty || clinicName) && (
+                            <p style={{ margin: "4px 0 0", fontSize: "0.86rem", color: "var(--an-muted)" }}>
+                                {[specialty, clinicName].filter(Boolean).join(" · ")}
+                            </p>
+                        )}
                     </div>
                 </div>
 
@@ -120,11 +152,20 @@ export default function DoctorDashboardPage() {
                     <Link href="/doctor/patients" className="an-btn-secondary">
                         Patient Directory
                     </Link>
-                    <Link href="/doctor/reports" className="an-btn-terracotta">
-                        Review Queue ({pendingReviewCount})
+                    <Link href="/doctor/history" className="an-btn-secondary">
+                        Consultation History
                     </Link>
                     <Link href="/doctor/consultation" className="an-btn-primary">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <svg
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        >
                             <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
                             <path d="M19 10v2a7 7 0 01-14 0v-2" />
                         </svg>
@@ -133,166 +174,214 @@ export default function DoctorDashboardPage() {
                 </div>
             </section>
 
-            {/* KPI Summary Grid */}
+            {/* KPI Grid */}
             <div className="an-kpi-grid">
                 <div className="an-kpi-card accent-forest">
                     <div className="an-kpi-top">
                         <span className="an-kpi-label">Registered Patients</span>
-                        <span className="an-pill slate">Demo</span>
                     </div>
                     <div className="an-kpi-value">{patients.length}</div>
-                    <div className="an-kpi-meta">Active demonstration patient directory</div>
+                    <div className="an-kpi-meta">In the system</div>
                 </div>
 
                 <div className="an-kpi-card accent-forest">
                     <div className="an-kpi-top">
-                        <span className="an-kpi-label">Consultations Today</span>
-                        <span className="an-pill sage">Voice EMR</span>
+                        <span className="an-kpi-label">Consultations</span>
+                        <span className="an-pill sage">Total</span>
                     </div>
-                    <div className="an-kpi-value">{completedTodayCount}</div>
+                    <div className="an-kpi-value">{recentConsultations.length + Math.max(0, localSessions.length - recentConsultations.filter(c => localSessions.some(s => s.roomId === (c.roomId || c.id))).length)}</div>
                     <div className="an-kpi-meta">Voice-assisted encounters logged</div>
                 </div>
 
-                <div className="an-kpi-card accent-terracotta">
-                    <div className="an-kpi-top">
-                        <span className="an-kpi-label">Awaiting Sign-Off</span>
-                        <span className="an-pill terracotta">Action Needed</span>
-                    </div>
-                    <div className="an-kpi-value" style={{ color: "var(--an-warning)" }}>
-                        {pendingReviewCount}
-                    </div>
-                    <div className="an-kpi-meta">Drafts requiring clinician attestation</div>
-                </div>
 
-                <div className="an-kpi-card accent-success">
-                    <div className="an-kpi-top">
-                        <span className="an-kpi-label">Approved Clinical EMRs</span>
-                        <span className="an-pill green">Signed</span>
-                    </div>
-                    <div className="an-kpi-value" style={{ color: "var(--an-success)" }}>
-                        {approvedCount}
-                    </div>
-                    <div className="an-kpi-meta">Explicitly reviewed &amp; finalized</div>
-                </div>
             </div>
 
-            {/* Asymmetric Clinical Command Grid */}
             <div className="an-command-grid">
-                {/* Left: Encounter Review & History Queue */}
+                {/* Recent Consultations */}
                 <div className="card">
                     <div className="card-header">
                         <div className="card-header-left">
                             <div className="card-header-icon forest">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                >
                                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                                     <polyline points="14 2 14 8 20 8" />
                                     <line x1="16" y1="13" x2="8" y2="13" />
                                 </svg>
                             </div>
                             <div>
-                                <div className="card-title">Recent Encounter Queue</div>
-                                <div className="card-subtitle">Latest synthetic consultations &amp; sign-off states</div>
+                                <div className="card-title">Recent Consultations</div>
+                                <div className="card-subtitle">Latest encounters from your account</div>
                             </div>
                         </div>
-                        <Link href="/doctor/history" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--an-forest)", textDecoration: "none" }}>
+                        <Link
+                            href="/doctor/history"
+                            style={{
+                                fontSize: "0.82rem",
+                                fontWeight: 700,
+                                color: "var(--an-forest)",
+                                textDecoration: "none",
+                            }}
+                        >
                             Full Archive →
                         </Link>
                     </div>
 
                     <div className="card-body" style={{ padding: 0 }}>
-                        {consultations.slice(0, 5).map((item, idx) => (
+                        {loading ? (
                             <div
-                                key={item.id}
                                 style={{
-                                    padding: "14px 20px",
-                                    borderBottom: idx === Math.min(4, consultations.length - 1) ? "none" : "1px solid var(--d-border-light)",
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    gap: "12px",
-                                    flexWrap: "wrap",
+                                    padding: "32px",
+                                    textAlign: "center",
+                                    color: "var(--an-muted)",
                                 }}
                             >
-                                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", minWidth: 0, flex: "1 1 220px" }}>
+                                Loading consultations…
+                            </div>
+                        ) : recentConsultations.length === 0 ? (
+                            <div
+                                style={{
+                                    padding: "36px 20px",
+                                    textAlign: "center",
+                                    color: "var(--an-muted)",
+                                    fontSize: "0.88rem",
+                                }}
+                            >
+                                No consultations found. Start a voice consultation to begin.
+                            </div>
+                        ) : (
+                            recentConsultations.map((item, idx) => (
+                                <div
+                                    key={item.id}
+                                    style={{
+                                        padding: "14px 20px",
+                                        borderBottom:
+                                            idx === recentConsultations.length - 1
+                                                ? "none"
+                                                : "1px solid var(--d-border-light)",
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                        gap: "12px",
+                                        flexWrap: "wrap",
+                                    }}
+                                >
                                     <div
                                         style={{
-                                            width: "36px",
-                                            height: "36px",
-                                            borderRadius: "10px",
-                                            background: "var(--an-sage-pale)",
-                                            color: "var(--an-forest)",
                                             display: "flex",
-                                            alignItems: "center",
-                                            justifyContent: "center",
-                                            fontWeight: 700,
-                                            fontSize: "0.78rem",
-                                            flexShrink: 0,
+                                            alignItems: "flex-start",
+                                            gap: "12px",
+                                            minWidth: 0,
+                                            flex: "1 1 220px",
                                         }}
                                     >
-                                        {item.patientName
-                                            .split(" ")
-                                            .map((s) => s[0])
-                                            .join("")
-                                            .slice(0, 2)
-                                            .toUpperCase()}
-                                    </div>
-                                    <div style={{ minWidth: 0, flex: 1 }}>
-                                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                                            <Link
-                                                href={`/doctor/patients/${encodeURIComponent(item.patientId)}`}
-                                                style={{ fontWeight: 700, color: "var(--an-text-strong)", textDecoration: "none", fontSize: "0.9rem" }}
-                                            >
-                                                {item.patientName}
-                                            </Link>
-                                            {statusBadge(item.status)}
-                                        </div>
                                         <div
                                             style={{
-                                                fontSize: "0.8rem",
-                                                color: "var(--an-text)",
-                                                marginTop: "3px",
-                                                overflow: "hidden",
-                                                textOverflow: "ellipsis",
-                                                whiteSpace: "nowrap",
+                                                width: "36px",
+                                                height: "36px",
+                                                borderRadius: "10px",
+                                                background: "var(--an-sage-pale)",
+                                                color: "var(--an-forest)",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                fontWeight: 700,
+                                                fontSize: "0.78rem",
+                                                flexShrink: 0,
                                             }}
                                         >
-                                            {item.chiefComplaint || "Clinical consultation"}
+                                            {item.patientName
+                                                .split(" ")
+                                                .map((s) => s[0])
+                                                .join("")
+                                                .slice(0, 2)
+                                                .toUpperCase()}
                                         </div>
-                                        <div style={{ fontSize: "0.73rem", color: "var(--an-muted)", marginTop: "2px" }}>
-                                            {formatDisplayDate(item.date)} · <code>{item.id}</code>
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                            <div
+                                                style={{
+                                                    fontWeight: 700,
+                                                    color: "var(--an-text-strong)",
+                                                    fontSize: "0.9rem",
+                                                }}
+                                            >
+                                                {item.patientName}
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontSize: "0.8rem",
+                                                    color: "var(--an-text)",
+                                                    marginTop: "3px",
+                                                    overflow: "hidden",
+                                                    textOverflow: "ellipsis",
+                                                    whiteSpace: "nowrap",
+                                                }}
+                                            >
+                                                {item.reason || "Clinical consultation"}
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontSize: "0.73rem",
+                                                    color: "var(--an-muted)",
+                                                    marginTop: "2px",
+                                                }}
+                                            >
+                                                {formatDisplayDate(item.createdAt)}
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
 
-                                <Link
-                                    href={`/doctor/reports?noteId=${encodeURIComponent(item.id)}`}
-                                    className={item.status === "approved" ? "an-btn-secondary" : "an-btn-primary"}
-                                    style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-                                >
-                                    {item.status === "approved" ? "View Report" : "Review & Sign"}
-                                </Link>
-                            </div>
-                        ))}
+                                    <Link
+                                        href="/doctor/history"
+                                        className="an-btn-secondary"
+                                        style={{ padding: "6px 12px", fontSize: "0.78rem" }}
+                                    >
+                                        View
+                                    </Link>
+                                </div>
+                            ))
+                        )}
                     </div>
                 </div>
 
-                {/* Right: Patient Quick Lookup + PHC Workflow Shortcuts */}
+                {/* Patient Quick Lookup */}
                 <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
                     <div className="card">
                         <div className="card-header">
                             <div className="card-header-left">
                                 <div className="card-header-icon terracotta">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    >
                                         <circle cx="11" cy="11" r="8" />
                                         <line x1="21" y1="21" x2="16.65" y2="16.65" />
                                     </svg>
                                 </div>
                                 <div>
                                     <div className="card-title">Patient Quick Lookup</div>
-                                    <div className="card-subtitle">Start voice documentation directly</div>
+                                    <div className="card-subtitle">Search registered patients</div>
                                 </div>
                             </div>
-                            <Link href="/doctor/patients" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--an-forest)", textDecoration: "none" }}>
+                            <Link
+                                href="/doctor/patients"
+                                style={{
+                                    fontSize: "0.82rem",
+                                    fontWeight: 700,
+                                    color: "var(--an-forest)",
+                                    textDecoration: "none",
+                                }}
+                            >
                                 Directory →
                             </Link>
                         </div>
@@ -304,21 +393,44 @@ export default function DoctorDashboardPage() {
                                     className="an-input"
                                     value={patientSearch}
                                     onChange={(e) => setPatientSearch(e.target.value)}
-                                    placeholder="Search by name, ID (AN-PAT-1001), phone..."
+                                    placeholder="Search by name, ID, or phone…"
                                     aria-label="Quick search patients"
                                 />
                             </div>
 
-                            {filteredPatients.length === 0 ? (
-                                <div style={{ textAlign: "center", padding: "24px 12px", color: "var(--an-muted)", fontSize: "0.86rem" }}>
-                                    No demonstration patients match &ldquo;{patientSearch}&rdquo;.{" "}
-                                    <Link href="/doctor/patients" style={{ color: "var(--an-forest)", fontWeight: 700 }}>
-                                        Add a new patient
-                                    </Link>
+                            {loading ? (
+                                <div
+                                    style={{
+                                        textAlign: "center",
+                                        padding: "16px",
+                                        color: "var(--an-muted)",
+                                        fontSize: "0.84rem",
+                                    }}
+                                >
+                                    Loading patients…
+                                </div>
+                            ) : filteredPatients.length === 0 ? (
+                                <div
+                                    style={{
+                                        textAlign: "center",
+                                        padding: "24px 12px",
+                                        color: "var(--an-muted)",
+                                        fontSize: "0.86rem",
+                                    }}
+                                >
+                                    {patientSearch
+                                        ? `No patients match "${patientSearch}".`
+                                        : "No registered patients found."}
                                 </div>
                             ) : (
-                                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                                    {filteredPatients.map((p) => (
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: "10px",
+                                    }}
+                                >
+                                    {filteredPatients.slice(0, 5).map((p) => (
                                         <div
                                             key={p.id}
                                             style={{
@@ -334,33 +446,35 @@ export default function DoctorDashboardPage() {
                                             }}
                                         >
                                             <div style={{ minWidth: 0, flex: "1 1 150px" }}>
-                                                <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--an-text-strong)" }}>
-                                                    {p.name}{" "}
-                                                    <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "var(--an-muted)" }}>
-                                                        ({p.age}y · {p.gender})
-                                                    </span>
+                                                <div
+                                                    style={{
+                                                        fontWeight: 700,
+                                                        fontSize: "0.88rem",
+                                                        color: "var(--an-text-strong)",
+                                                    }}
+                                                >
+                                                    {p.name}
                                                 </div>
-                                                <div style={{ fontSize: "0.76rem", color: "var(--an-muted)", marginTop: "2px" }}>
-                                                    {p.id} · {p.primaryCondition}
-                                                </div>
+                                                {p.phone && (
+                                                    <div
+                                                        style={{
+                                                            fontSize: "0.76rem",
+                                                            color: "var(--an-muted)",
+                                                            marginTop: "2px",
+                                                        }}
+                                                    >
+                                                        {p.phone}
+                                                    </div>
+                                                )}
                                             </div>
 
-                                            <div style={{ display: "flex", gap: "6px" }}>
-                                                <Link
-                                                    href={`/doctor/patients/${encodeURIComponent(p.id)}`}
-                                                    className="an-btn-secondary"
-                                                    style={{ padding: "5px 10px", fontSize: "0.75rem" }}
-                                                >
-                                                    Dossier
-                                                </Link>
-                                                <Link
-                                                    href={`/doctor/consultation?patient_id=${encodeURIComponent(p.id)}`}
-                                                    className="an-btn-primary"
-                                                    style={{ padding: "5px 10px", fontSize: "0.75rem" }}
-                                                >
-                                                    Consult
-                                                </Link>
-                                            </div>
+                                            <Link
+                                                href={`/doctor/consultation?patient_id=${encodeURIComponent(p.id)}`}
+                                                className="an-btn-primary"
+                                                style={{ padding: "5px 10px", fontSize: "0.75rem" }}
+                                            >
+                                                Consult
+                                            </Link>
                                         </div>
                                     ))}
                                 </div>
@@ -368,7 +482,7 @@ export default function DoctorDashboardPage() {
                         </div>
                     </div>
 
-                    {/* Clinical Documentation Safeguard Notice */}
+                    {/* Quick action tip */}
                     <div
                         style={{
                             padding: "16px 18px",
@@ -380,15 +494,17 @@ export default function DoctorDashboardPage() {
                             lineHeight: 1.55,
                         }}
                     >
-                        <div style={{ fontWeight: 700, color: "var(--an-forest)", marginBottom: "4px" }}>
-                            Clinician Attestation Standard
+                        <div
+                            style={{
+                                fontWeight: 700,
+                                color: "var(--an-forest)",
+                                marginBottom: "4px",
+                            }}
+                        >
+                            Voice-First Documentation
                         </div>
-                        AI-extracted chief complaints, diagnoses, and medications remain marked as{" "}
-                        <strong>Provisional / Unconfirmed</strong> until reviewed and explicitly approved in{" "}
-                        <Link href="/doctor/reports" style={{ color: "var(--an-forest)", fontWeight: 700 }}>
-                            Clinical Reports
-                        </Link>
-                        .
+                        Start a voice consultation to capture clinical speech. Reports and transcripts
+                        are available immediately after the session ends.
                     </div>
                 </div>
             </div>
