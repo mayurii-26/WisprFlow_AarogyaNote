@@ -167,6 +167,39 @@ function LoginFormContent() {
         }
     }
 
+    async function handleDemoLogin() {
+        if (loading) return;
+        setLoading(true);
+        setError("");
+        setSuccess("");
+        const demoUser = {
+            id: "64d5d2e6-91ec-48ed-944a-1b61e3e60adc",
+            email: "dr.chinmay@aarogyanote.in",
+            user_metadata: {
+                role: "doctor",
+                full_name: "Dr. Chinmay",
+                name: "Dr. Chinmay",
+            },
+            app_metadata: { provider: "email", role: "doctor" },
+            aud: "authenticated",
+            created_at: new Date().toISOString(),
+        };
+
+        try {
+            if (typeof window !== "undefined") {
+                localStorage.setItem("an_demo_user", JSON.stringify(demoUser));
+            }
+            await refreshSession();
+            setSuccess("Demo access verified! Opening Doctor Workspace…");
+            router.replace("/doctor/dashboard");
+            router.refresh();
+        } catch (err: any) {
+            setError(err?.message || "Failed to launch demo mode.");
+        } finally {
+            setLoading(false);
+        }
+    }
+
     return (
         <div className="auth-page" style={{ gridTemplateColumns: "1fr" }}>
             <main className="auth-form-panel" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -268,6 +301,38 @@ function LoginFormContent() {
                         )}
                         {success && <div className="auth-message success">{success}</div>}
                     </form>
+
+                    <div style={{ margin: "20px 0 16px", textAlign: "center", position: "relative" }}>
+                        <div style={{ borderBottom: "1px solid var(--an-border)", position: "absolute", top: "50%", left: 0, right: 0 }} />
+                        <span style={{ position: "relative", background: "#fff", padding: "0 12px", fontSize: "0.74rem", color: "var(--an-muted)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 700 }}>
+                            Evaluator Quick Access
+                        </span>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleDemoLogin}
+                        disabled={loading}
+                        style={{
+                            width: "100%",
+                            padding: "11px 16px",
+                            background: "var(--an-sage-pale)",
+                            color: "var(--an-forest)",
+                            border: "1.5px solid var(--an-forest)",
+                            borderRadius: "8px",
+                            fontWeight: 700,
+                            fontSize: "0.88rem",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "8px",
+                            transition: "all 0.15s ease",
+                            marginBottom: "16px",
+                        }}
+                    >
+                        ⚡ 1-Click Demo Login (Dr. Chinmay)
+                    </button>
 
                     <p className="auth-switch">
                         New to AarogyaNote?{" "}

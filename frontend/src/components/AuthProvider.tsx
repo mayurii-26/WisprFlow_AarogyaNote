@@ -44,9 +44,30 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         const supabase = createClient();
 
-        // Check current session on mount
+        // Check current session on mount (with demo fallback)
         supabase.auth.getUser().then(({ data: { user } }) => {
-            setUser(user);
+            if (user) {
+                setUser(user);
+            } else if (typeof window !== "undefined") {
+                try {
+                    const rawDemo = localStorage.getItem("an_demo_user");
+                    if (rawDemo) setUser(JSON.parse(rawDemo));
+                    else setUser(null);
+                } catch {
+                    setUser(null);
+                }
+            } else {
+                setUser(null);
+            }
+            setLoading(false);
+            setInitialized(true);
+        }).catch(() => {
+            if (typeof window !== "undefined") {
+                try {
+                    const rawDemo = localStorage.getItem("an_demo_user");
+                    if (rawDemo) setUser(JSON.parse(rawDemo));
+                } catch {}
+            }
             setLoading(false);
             setInitialized(true);
         });
@@ -55,7 +76,19 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         const { data: { subscription } } = supabase.auth.onAuthStateChange(
             (event, session) => {
                 const currentUser = session?.user ?? null;
-                setUser(currentUser);
+                if (currentUser) {
+                    setUser(currentUser);
+                } else if (typeof window !== "undefined") {
+                    try {
+                        const rawDemo = localStorage.getItem("an_demo_user");
+                        if (rawDemo) setUser(JSON.parse(rawDemo));
+                        else setUser(null);
+                    } catch {
+                        setUser(null);
+                    }
+                } else {
+                    setUser(null);
+                }
                 setLoading(false);
                 setInitialized(true);
                 if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
@@ -69,11 +102,31 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
     const refreshSession = useCallback(async (): Promise<User | null> => {
         const supabase = createClient();
-        const { data: { user: latestUser } } = await supabase.auth.getUser();
-        setUser(latestUser ?? null);
+        try {
+            const { data: { user: latestUser } } = await supabase.auth.getUser();
+            if (latestUser) {
+                setUser(latestUser);
+                setLoading(false);
+                setInitialized(true);
+                return latestUser;
+            }
+        } catch {}
+        if (typeof window !== "undefined") {
+            try {
+                const rawDemo = localStorage.getItem("an_demo_user");
+                if (rawDemo) {
+                    const parsed = JSON.parse(rawDemo);
+                    setUser(parsed);
+                    setLoading(false);
+                    setInitialized(true);
+                    return parsed;
+                }
+            } catch {}
+        }
+        setUser(null);
         setLoading(false);
         setInitialized(true);
-        return latestUser ?? null;
+        return null;
     }, []);
 
     // Route protection — only runs AFTER initial auth check
@@ -97,45 +150,19 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
             }
         }
 
+        if (typeof window !== "undefined") {
+            try {
+                localStorage.removeItem("an_demo_user");
+            } catch {}
+        }
+
         await supabase.auth.signOut();
         setUser(null);
         router.replace("/login");
         router.refresh();
     }, [user, router]);
 
-    // Show loading only on initial mount
     const contextValue = { user, loading, signOut, refreshSession };
-
-    if (!initialized) {
-        return (
-            <AuthContext.Provider value={contextValue}>
-                <div style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    minHeight: "100vh",
-                    background: "#F5F1E8",
-                    fontFamily: "'Inter', sans-serif",
-                    color: "#34443C",
-                    fontSize: "0.9rem",
-                }}>
-                    <div style={{ textAlign: "center" }}>
-                        <div style={{
-                            width: 36,
-                            height: 36,
-                            border: "3px solid #DFE6DC",
-                            borderTopColor: "#173F35",
-                            borderRadius: "50%",
-                            animation: "spin 0.8s linear infinite",
-                            margin: "0 auto 12px",
-                        }} />
-                        Loading AarogyaNote...
-                    </div>
-                    <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-                </div>
-            </AuthContext.Provider>
-        );
-    }
 
     return (
         <AuthContext.Provider value={contextValue}>
