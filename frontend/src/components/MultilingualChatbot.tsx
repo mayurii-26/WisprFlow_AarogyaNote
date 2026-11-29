@@ -27,16 +27,16 @@ interface MultilingualChatbotProps {
 }
 
 const WELCOME_MESSAGES: Record<string, string> = {
-    en: "Hello! I am your DiagnoAssist Clinical AI Assistant. You can describe your symptoms, ask questions about your previous doctor meetings, prescriptions, or any health queries.",
-    hi: "नमस्ते! मैं आपका DiagnoAssist क्लिनिकल AI सहायक हूँ। आप अपने लक्षण बता सकते हैं, डॉक्टर से हुई पिछली बातचीत, दवाइयों या किसी भी स्वास्थ्य संबंधी विषय पर पूछ सकते हैं।",
-    mr: "नमस्कार! मी तुमचा DiagnoAssist क्लिनिकल AI सहाय्यक आहे. तुम्ही तुमची लक्षणे सांगू शकता, डॉक्टरांसोबत झालेली मागील चर्चा, औषधे किंवा आरोग्यासंबंधी कोणताही प्रश्न विचारू शकता.",
-    ta: "வணக்கம்! நான் உங்கள் DiagnoAssist மருத்துவ AI உதவியாளர். உங்கள் அறிகுறிகள், முந்தைய மருத்துவ ஆலோசனைகள் அல்லது மருந்துகள் பற்றி கேட்கலாம்.",
-    te: "నమస్కారం! నేను మీ DiagnoAssist క్లినికల్ AI సహాయకుడిని. మీ లక్షణాలు, మునుపటి వైద్యుల సంప్రదింపులు లేదా మందుల గురించి అడగవచ్చు.",
-    bn: "নমস্কার! আমি আপনার DiagnoAssist ক্লিনিক্যাল এআই সহকারী। আপনি আপনার লক্ষণ, পূর্ববর্তী ডাক্তারের পরামর্শ বা ওষুধ সম্পর্কে জিজ্ঞাসা করতে পারেন।",
-    gu: "નમસ્તે! હું તમારો DiagnoAssist ક્લિનિકલ AI સહાયક છું. તમે તમારા લક્ષણો, અગાઉની ડૉક્ટર મુલાકાત અથવા દવાઓ વિશે પૂછી શકો છો.",
-    kn: "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ DiagnoAssist ಕ್ಲಿನಿಕಲ್ AI ಸಹಾಯಕ. ನಿಮ್ಮ ಲಕ್ಷಣಗಳು, ಹಿಂದಿನ ವೈದ್ಯರ ಸಮಾಲೋಚನೆ ಅಥವಾ ಔಷಧಿಗಳ ಬಗ್ಗೆ ಕೇಳಬಹುದು.",
-    ml: "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ DiagnoAssist ക്ലിനിക്കൽ AI സഹായിയാണ്. നിങ്ങളുടെ ലക്ഷണങ്ങളെക്കുറിച്ചോ മുൻ കൺസൾട്ടേഷനുകളെക്കുറിച്ചോ ചോദിക്കാം.",
-    pa: "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡਾ DiagnoAssist ਕਲੀਨਿਕਲ AI ਸਹਾਇਕ ਹਾਂ। ਤੁਸੀਂ ਆਪਣੇ ਲੱਛਣਾਂ, ਪਿਛਲੀ ਡਾਕਟਰ ਸਲਾਹ ਜਾਂ ਦਵਾਈਆਂ ਬਾਰੇ ਪੁੱਛ ਸਕਦੇ ਹੋ।",
+    en: "Hello! I am your AarogyaNote Clinical AI Assistant. You can describe your symptoms, ask questions about your previous doctor meetings, prescriptions, or any health queries.",
+    hi: "नमस्ते! मैं आपका AarogyaNote क्लिनिकल AI सहायक हूँ। आप अपने लक्षण बता सकते हैं, डॉक्टर से हुई पिछली बातचीत, दवाइयों या किसी भी स्वास्थ्य संबंधी विषय पर पूछ सकते हैं।",
+    mr: "नमस्कार! मी तुमचा AarogyaNote क्लिनिकल AI सहाय्यक आहे. तुम्ही तुमची लक्षणे सांगू शकता, डॉक्टरांसोबत झालेली मागील चर्चा, औषधे किंवा आरोग्यासंबंधी कोणताही प्रश्न विचारू शकता.",
+    ta: "வணக்கம்! நான் உங்கள் AarogyaNote மருத்துவ AI உதவியாளர். உங்கள் அறிகுறிகள், முந்தைய மருத்துவ ஆலோசனைகள் அல்லது மருந்துகள் பற்றி கேட்கலாம்.",
+    te: "నమస్కారం! నేను మీ AarogyaNote క్లినికల్ AI సహాయకుడిని. మీ లక్షణాలు, మునుపటి వైద్యుల సంప్రదింపులు లేదా మందుల గురించి అడగవచ్చు.",
+    bn: "নমস্কার! আমি আপনার AarogyaNote ক্লিনিক্যাল এআই সহকারী। আপনি আপনার লক্ষণ, পূর্ববর্তী ডাক্তারের পরামর্শ বা ওষুধ সম্পর্কে জিজ্ঞাসা করতে পারেন।",
+    gu: "નમસ્તે! હું તમારો AarogyaNote ક્લિનિકલ AI સહાયક છું. તમે તમારા લક્ષણો, અગાઉની ડૉક્ટર મુલાકાત અથવા દવાઓ વિશે પૂછી શકો છો.",
+    kn: "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ AarogyaNote ಕ್ಲಿನಿಕಲ್ AI ಸಹಾಯಕ. ನಿಮ್ಮ ಲಕ್ಷಣಗಳು, ಹಿಂದಿನ ವೈದ್ಯರ ಸಮಾಲೋಚನೆ ಅಥವಾ ಔಷಧಿಗಳ ಬಗ್ಗೆ ಕೇಳಬಹುದು.",
+    ml: "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ AarogyaNote ക്ലിനിക്കൽ AI സഹായിയാണ്. നിങ്ങളുടെ ലക്ഷണങ്ങളെക്കുറിച്ചോ മുൻ കൺസൾട്ടേഷനുകളെക്കുറിച്ചോ ചോദിക്കാം.",
+    pa: "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡਾ AarogyaNote ਕਲੀਨਿਕਲ AI ਸਹਾਇਕ ਹਾਂ। ਤੁਸੀਂ ਆਪਣੇ ਲੱਛਣਾਂ, ਪਿਛਲੀ ਡਾਕਟਰ ਸਲਾਹ ਜਾਂ ਦਵਾਈਆਂ ਬਾਰੇ ਪੁੱਛ ਸਕਦੇ ਹੋ।",
 };
 
 const INPUT_PLACEHOLDERS: Record<string, string> = {
@@ -93,7 +93,7 @@ function renderFormattedMessage(text: string, sender: "user" | "assistant"): Rea
                                 lineHeight: 1.55,
                             }}
                         >
-                            <span style={{ color: "#2563EB", fontWeight: 700, userSelect: "none" }}>•</span>
+                            <span style={{ color: "var(--an-forest, #173F35)", fontWeight: 700, userSelect: "none" }}>•</span>
                             <span style={{ flex: 1 }}>{renderInlineBold(content)}</span>
                         </div>
                     );
@@ -121,7 +121,7 @@ const LANGUAGE_SWITCH_NOTICES: Record<string, string> = {
     pa: "ਭਾਸ਼ਾ ਬਦਲ ਕੇ ਪੰਜਾਬੀ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ। ਹੁਣ ਮੈਂ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦੇਵਾਂਗਾ।",
 };
 
-export default function MultilingualChatbot({ patientId, patientName }: MultilingualChatbotProps = {}) {
+export default function MultilingualChatbot({ patientId }: MultilingualChatbotProps = {}) {
     const { user } = useAuth();
     const effectivePatientId = patientId || user?.id;
     const [isOpen, setIsOpen] = useState(false);
@@ -301,29 +301,31 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                     onClick={() => setIsOpen(true)}
                     style={{
                         position: "fixed",
-                        bottom: "24px",
-                        right: "24px",
-                        padding: "12px 20px",
-                        borderRadius: "30px",
-                        background: "linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)",
-                        color: "#FFF",
-                        fontWeight: 700,
-                        fontSize: "0.9rem",
-                        border: "none",
-                        boxShadow: "0 10px 25px rgba(37, 99, 235, 0.4)",
+                        bottom: "20px",
+                        right: "20px",
+                        padding: "11px 18px",
+                        borderRadius: "999px",
+                        background: "var(--an-forest, #173F35)",
+                        color: "var(--an-ivory, #F5F1E8)",
+                        fontWeight: 600,
+                        fontSize: "0.88rem",
+                        border: "1px solid rgba(168, 189, 165, 0.35)",
+                        boxShadow: "0 10px 24px rgba(23, 63, 53, 0.25)",
                         cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
-                        gap: "10px",
+                        gap: "8px",
                         zIndex: 999,
-                        transition: "transform 0.2s ease",
+                        transition: "background 0.18s ease, box-shadow 0.18s ease",
                     }}
                 >
-                    <span style={{ fontSize: "1.2rem" }}>🩺</span>
+                    <span style={{ fontSize: "1.05rem" }}>🩺</span>
                     <span>AI Health Assistant</span>
                     <span
                         style={{
-                            background: "rgba(255,255,255,0.25)",
+                            background: "rgba(196, 124, 90, 0.28)",
+                            border: "1px solid rgba(196, 124, 90, 0.45)",
+                            color: "#FFFFFF",
                             padding: "2px 8px",
                             borderRadius: "12px",
                             fontSize: "0.72rem",
@@ -339,16 +341,16 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                 <div
                     style={{
                         position: "fixed",
-                        bottom: "20px",
-                        right: "20px",
-                        width: "420px",
-                        maxWidth: "calc(100vw - 40px)",
-                        height: "600px",
-                        maxHeight: "calc(100vh - 40px)",
-                        background: "#FFF",
-                        borderRadius: "16px",
-                        boxShadow: "0 20px 40px rgba(0,0,0,0.25)",
-                        border: "1px solid var(--d-border)",
+                        bottom: "16px",
+                        right: "16px",
+                        width: "410px",
+                        maxWidth: "calc(100vw - 32px)",
+                        height: "580px",
+                        maxHeight: "calc(100vh - 36px)",
+                        background: "var(--an-white, #FFFFFF)",
+                        borderRadius: "14px",
+                        boxShadow: "var(--an-shadow-lg)",
+                        border: "1px solid var(--an-border, #DFE6DC)",
                         display: "flex",
                         flexDirection: "column",
                         overflow: "hidden",
@@ -359,8 +361,8 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                     <div
                         style={{
                             padding: "14px 18px",
-                            background: "linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)",
-                            color: "#FFF",
+                            background: "var(--an-forest, #173F35)",
+                            color: "#FFFFFF",
                             display: "flex",
                             justifyContent: "space-between",
                             alignItems: "center",
@@ -371,19 +373,20 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                 style={{
                                     width: "36px",
                                     height: "36px",
-                                    borderRadius: "50%",
-                                    background: "rgba(255,255,255,0.2)",
+                                    borderRadius: "10px",
+                                    background: "rgba(245, 241, 232, 0.14)",
+                                    border: "1px solid rgba(168, 189, 165, 0.3)",
                                     display: "flex",
                                     alignItems: "center",
                                     justifyContent: "center",
-                                    fontSize: "1.2rem",
+                                    fontSize: "1.15rem",
                                 }}
                             >
                                 🩺
                             </div>
                             <div>
-                                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>DiagnoAssist AI</div>
-                                <div style={{ fontSize: "0.75rem", opacity: 0.9 }}>Clinical Medical Assistant</div>
+                                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>AarogyaNote AI</div>
+                                <div style={{ fontSize: "0.74rem", color: "var(--an-sage, #A8BDA5)" }}>Multilingual Health Companion</div>
                             </div>
                         </div>
 
@@ -395,9 +398,9 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                 style={{
                                     padding: "4px 8px",
                                     borderRadius: "6px",
-                                    border: "none",
-                                    background: "rgba(255,255,255,0.2)",
-                                    color: "#FFF",
+                                    border: "1px solid rgba(168, 189, 165, 0.35)",
+                                    background: "rgba(245, 241, 232, 0.14)",
+                                    color: "#FFFFFF",
                                     fontSize: "0.76rem",
                                     fontWeight: 600,
                                     cursor: "pointer",
@@ -405,7 +408,7 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                 }}
                             >
                                 {SUPPORTED_MULTILINGUAL_LANGUAGES.map((l) => (
-                                    <option key={l.code} value={l.code} style={{ color: "#000" }}>
+                                    <option key={l.code} value={l.code} style={{ color: "#34443C" }}>
                                         {l.native}
                                     </option>
                                 ))}
@@ -416,7 +419,7 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                 style={{
                                     background: "none",
                                     border: "none",
-                                    color: "#FFF",
+                                    color: "#FFFFFF",
                                     fontSize: "1.3rem",
                                     cursor: "pointer",
                                     lineHeight: 1,
@@ -434,7 +437,7 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                             flex: 1,
                             padding: "16px",
                             overflowY: "auto",
-                            background: "#F8FAFC",
+                            background: "var(--an-ivory, #F5F1E8)",
                             display: "flex",
                             flexDirection: "column",
                             gap: "12px",
@@ -454,25 +457,25 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                         borderRadius: "12px",
                                         background:
                                             m.sender === "user"
-                                                ? "#2563EB"
+                                                ? "var(--an-forest, #173F35)"
                                                 : m.isEmergency
-                                                ? "#FEF2F2"
-                                                : "#FFFFFF",
+                                                ? "var(--an-error-light, #FBECEC)"
+                                                : "var(--an-white, #FFFFFF)",
                                         color:
                                             m.sender === "user"
                                                 ? "#FFFFFF"
                                                 : m.isEmergency
-                                                ? "#991B1B"
-                                                : "#1E293B",
+                                                ? "var(--an-error, #B94A48)"
+                                                : "var(--an-text, #34443C)",
                                         border:
                                             m.sender === "user"
                                                 ? "none"
                                                 : m.isEmergency
-                                                ? "1.5px solid #F87171"
-                                                : "1px solid #E2E8F0",
+                                                ? "1.5px solid var(--an-error, #B94A48)"
+                                                : "1px solid var(--an-border, #DFE6DC)",
                                         fontSize: "0.88rem",
                                         lineHeight: 1.5,
-                                        boxShadow: "0 2px 6px rgba(0,0,0,0.04)",
+                                        boxShadow: "var(--an-shadow-xs)",
                                     }}
                                 >
                                     {renderFormattedMessage(m.text, m.sender)}
@@ -485,11 +488,11 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                                     style={{
                                                         padding: "2px 8px",
                                                         borderRadius: "10px",
-                                                        background: "#F5F3FF",
-                                                        color: "#6D28D9",
+                                                        background: "var(--an-sage-pale, #E8EFE5)",
+                                                        color: "var(--an-forest, #173F35)",
                                                         fontSize: "0.72rem",
                                                         fontWeight: 700,
-                                                        border: "1px solid #DDD6FE",
+                                                        border: "1px solid var(--an-sage, #A8BDA5)",
                                                     }}
                                                 >
                                                     📋 Clinical EMR Context Linked
@@ -504,11 +507,11 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                                         style={{
                                                             padding: "2px 8px",
                                                             borderRadius: "10px",
-                                                            background: isHistory ? "#ECFDF5" : "#EFF6FF",
-                                                            color: isHistory ? "#047857" : "#1E40AF",
+                                                            background: isHistory ? "var(--an-success-light, #EAF5EF)" : "var(--an-info-light, #ECF2F6)",
+                                                            color: isHistory ? "var(--an-success, #287A57)" : "var(--an-info, #547A91)",
                                                             fontSize: "0.72rem",
                                                             fontWeight: 600,
-                                                            border: `1px solid ${isHistory ? "#A7F3D0" : "#BFDBFE"}`,
+                                                            border: `1px solid ${isHistory ? "var(--an-success-border, #B8DEC9)" : "var(--an-info-border, #C2D4DF)"}`,
                                                         }}
                                                     >
                                                         {cleanTopic}
@@ -527,7 +530,7 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                                 alignItems: "center",
                                                 justifyContent: "space-between",
                                                 fontSize: "0.72rem",
-                                                color: "#64748B",
+                                                color: "var(--an-muted, #77847B)",
                                             }}
                                         >
                                             <button
@@ -536,7 +539,7 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                                 style={{
                                                     background: "none",
                                                     border: "none",
-                                                    color: "#2563EB",
+                                                    color: "var(--an-forest, #173F35)",
                                                     fontSize: "0.74rem",
                                                     fontWeight: 600,
                                                     cursor: "pointer",
@@ -556,7 +559,7 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                         ))}
 
                         {isLoading && (
-                            <div style={{ alignSelf: "flex-start", padding: "10px 14px", background: "#FFF", borderRadius: "12px", border: "1px solid #E2E8F0", fontSize: "0.84rem", color: "#64748B" }}>
+                            <div style={{ alignSelf: "flex-start", padding: "10px 14px", background: "var(--an-white)", borderRadius: "12px", border: "1px solid var(--an-border)", fontSize: "0.84rem", color: "var(--an-muted)" }}>
                                 <span style={{ animation: "pulse 1.2s infinite" }}>Analyzing symptoms &amp; translating response...</span>
                             </div>
                         )}
@@ -569,23 +572,23 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                         <div
                             style={{
                                 padding: "8px 14px",
-                                background: "#FEF3C7",
-                                borderTop: "1px solid #FCD34D",
+                                background: "var(--an-warning-light, #FBF3E4)",
+                                borderTop: "1px solid var(--an-warning-border, #E8CFA2)",
                                 fontSize: "0.78rem",
-                                color: "#92400E",
+                                color: "var(--an-warning, #B77B2D)",
                                 display: "flex",
                                 alignItems: "center",
                                 gap: "8px",
                             }}
                         >
-                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#EF4444", animation: "pulse 1.2s infinite" }} />
+                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--an-error, #B94A48)", animation: "pulse 1.2s infinite" }} />
                             <span>{interimText || "Listening to speech..."}</span>
                         </div>
                     )}
 
                     {voiceError && (
-                        <div style={{ padding: "6px 14px", background: "#FEE2E2", fontSize: "0.75rem", color: "#DC2626" }}>
-                            ⚠️ {voiceError}
+                        <div style={{ padding: "6px 14px", background: "var(--an-error-light, #FBECEC)", fontSize: "0.75rem", color: "var(--an-error, #B94A48)" }}>
+                            ⚠ {voiceError}
                         </div>
                     )}
 
@@ -594,8 +597,8 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                         onSubmit={handleSendMessage}
                         style={{
                             padding: "12px 14px",
-                            background: "#FFF",
-                            borderTop: "1px solid var(--d-border)",
+                            background: "var(--an-white, #FFFFFF)",
+                            borderTop: "1px solid var(--an-border, #DFE6DC)",
                             display: "flex",
                             gap: "8px",
                             alignItems: "center",
@@ -612,9 +615,9 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                 width: "36px",
                                 height: "36px",
                                 borderRadius: "50%",
-                                border: "none",
-                                background: isListening ? "#EF4444" : "#F1F5F9",
-                                color: isListening ? "#FFF" : "#475569",
+                                border: "1px solid var(--an-border, #DFE6DC)",
+                                background: isListening ? "var(--an-error, #B94A48)" : "var(--an-ivory-soft, #FAF7F1)",
+                                color: isListening ? "#FFFFFF" : "var(--an-forest, #173F35)",
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
@@ -641,9 +644,11 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                                 flex: 1,
                                 padding: "8px 12px",
                                 borderRadius: "20px",
-                                border: "1px solid var(--d-border)",
+                                border: "1px solid var(--an-border-strong, #C9D4C5)",
+                                background: "var(--an-ivory-soft, #FAF7F1)",
+                                color: "var(--an-text, #34443C)",
                                 outline: "none",
-                                fontSize: "0.88rem",
+                                fontSize: "0.86rem",
                             }}
                         />
 
@@ -653,8 +658,8 @@ export default function MultilingualChatbot({ patientId, patientName }: Multilin
                             style={{
                                 padding: "8px 16px",
                                 borderRadius: "20px",
-                                background: "var(--d-primary)",
-                                color: "#FFF",
+                                background: "var(--an-forest, #173F35)",
+                                color: "#FFFFFF",
                                 border: "none",
                                 fontWeight: 600,
                                 fontSize: "0.84rem",

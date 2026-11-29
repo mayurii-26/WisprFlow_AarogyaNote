@@ -220,17 +220,17 @@ export default function DoctorIncomingRequests() {
                         zIndex: 99999,
                         maxWidth: "420px",
                         width: "calc(100vw - 40px)",
-                        background: "#ffffff",
+                        background: "var(--an-white, #FFFFFF)",
                         borderRadius: "16px",
-                        boxShadow: "0 20px 45px -10px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.08)",
-                        border: "2px solid #2563EB",
+                        boxShadow: "var(--an-shadow-lg)",
+                        border: "2px solid var(--an-forest, #173F35)",
                         overflow: "hidden",
                     }}
                 >
                     {/* Header banner */}
                     <div
                         style={{
-                            background: "linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)",
+                            background: "var(--an-forest, #173F35)",
                             padding: "12px 16px",
                             display: "flex",
                             alignItems: "center",
@@ -282,9 +282,9 @@ export default function DoctorIncomingRequests() {
                                     textTransform: "uppercase",
                                     padding: "3px 8px",
                                     borderRadius: "999px",
-                                    background: activeNotification.reason.startsWith("[URGENT]") ? "#FEE2E2" : "#EFF6FF",
-                                    color: activeNotification.reason.startsWith("[URGENT]") ? "#DC2626" : "#2563EB",
-                                    border: `1px solid ${activeNotification.reason.startsWith("[URGENT]") ? "#FCA5A5" : "#BFDBFE"}`,
+                                    background: activeNotification.reason.startsWith("[URGENT]") ? "var(--an-error-light)" : "var(--an-sage-pale)",
+                                    color: activeNotification.reason.startsWith("[URGENT]") ? "var(--an-error)" : "var(--an-forest)",
+                                    border: `1px solid ${activeNotification.reason.startsWith("[URGENT]") ? "var(--an-error-border)" : "var(--an-sage)"}`,
                                 }}
                             >
                                 {activeNotification.reason.startsWith("[URGENT]") ? "🚨 Urgent" : "Routine"}

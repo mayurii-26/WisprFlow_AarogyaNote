@@ -9,8 +9,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Mediq — Smart EMR & Diagnostic Assistant",
-  description: "AI-powered EMR platform for healthcare professionals",
+  title: "AarogyaNote — Voice-First Clinical Documentation Assistant",
+  description: "Voice-first clinical documentation and structured EMR assistant for healthcare workers",
 };
 
 export default function RootLayout({

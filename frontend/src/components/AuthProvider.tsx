@@ -10,19 +10,29 @@ interface AuthContextType {
     user: User | null;
     loading: boolean;
     signOut: () => Promise<void>;
+    refreshSession: () => Promise<User | null>;
 }
 
 const AuthContext = createContext<AuthContextType>({
     user: null,
     loading: true,
     signOut: async () => { },
+    refreshSession: async () => null,
 });
 
 export function useAuth() {
     return useContext(AuthContext);
 }
 
-const PUBLIC_ROUTES = ["/login", "/signup", "/"];
+const PUBLIC_ROUTES = [
+    "/login",
+    "/signup",
+    "/",
+    "/auth/callback",
+    "/auth/forgot-password",
+    "/auth/reset-password",
+    "/auth/role-select",
+];
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
@@ -43,15 +53,27 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
         // Listen for auth state changes (login, logout, token refresh)
         const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            (_event, session) => {
+            (event, session) => {
                 const currentUser = session?.user ?? null;
                 setUser(currentUser);
                 setLoading(false);
                 setInitialized(true);
+                if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
+                    router.refresh();
+                }
             }
         );
 
         return () => subscription.unsubscribe();
+    }, [router]);
+
+    const refreshSession = useCallback(async (): Promise<User | null> => {
+        const supabase = createClient();
+        const { data: { user: latestUser } } = await supabase.auth.getUser();
+        setUser(latestUser ?? null);
+        setLoading(false);
+        setInitialized(true);
+        return latestUser ?? null;
     }, []);
 
     // Route protection — only runs AFTER initial auth check
@@ -82,6 +104,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
         setUser(null);
         router.replace("/login");
+        router.refresh();
     }, [user, router]);
 
     // Show loading only on initial mount
@@ -92,22 +115,22 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
                 alignItems: "center",
                 justifyContent: "center",
                 minHeight: "100vh",
-                background: "#F8FAFB",
+                background: "#F5F1E8",
                 fontFamily: "'Inter', sans-serif",
-                color: "#64748B",
+                color: "#34443C",
                 fontSize: "0.9rem",
             }}>
                 <div style={{ textAlign: "center" }}>
                     <div style={{
                         width: 36,
                         height: 36,
-                        border: "3px solid #E2E8F0",
-                        borderTopColor: "#0F7B8A",
+                        border: "3px solid #DFE6DC",
+                        borderTopColor: "#173F35",
                         borderRadius: "50%",
                         animation: "spin 0.8s linear infinite",
                         margin: "0 auto 12px",
                     }} />
-                    Loading...
+                    Loading AarogyaNote...
                 </div>
                 <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
@@ -115,7 +138,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     return (
-        <AuthContext.Provider value={{ user, loading, signOut }}>
+        <AuthContext.Provider value={{ user, loading, signOut, refreshSession }}>
             {children}
         </AuthContext.Provider>
     );

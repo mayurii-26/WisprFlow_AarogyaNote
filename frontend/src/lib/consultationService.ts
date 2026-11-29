@@ -1,5 +1,21 @@
 import { createClient } from "@/lib/supabase";
+import { API_BASE_URL, getAuthHeaders } from "@/lib/apiConfig";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+
+/**
+ * Retrieves the current Supabase access token (if a session exists) so
+ * authenticated API requests to the FastAPI backend can attach it
+ * in the Authorization header.
+ */
+export async function getAccessToken(): Promise<string | null> {
+    try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        return data?.session?.access_token ?? null;
+    } catch {
+        return null;
+    }
+}
 
 export interface DoctorProfile {
     id: string;
@@ -99,82 +115,165 @@ export async function updateDoctorPresence(userId: string, isOnline: boolean): P
     }
 }
 
+export interface RegisteredDoctorsResult {
+    doctors: DoctorProfile[];
+    error: string | null;
+}
+
+function formatSupabaseErrorDetails(err: unknown): {
+    message: string;
+    code: string | null;
+    details: string | null;
+    hint: string | null;
+} {
+    if (err instanceof Error) {
+        return {
+            message: err.message || "Unexpected error",
+            code: null,
+            details: null,
+            hint: null,
+        };
+    }
+    if (err && typeof err === "object") {
+        const obj = err as Record<string, unknown>;
+        return {
+            message: typeof obj.message === "string" && obj.message ? obj.message : "Unknown Supabase error",
+            code: typeof obj.code === "string" ? obj.code : null,
+            details: typeof obj.details === "string" ? obj.details : null,
+            hint: typeof obj.hint === "string" ? obj.hint : null,
+        };
+    }
+    return {
+        message: typeof err === "string" && err ? err : "Unknown error",
+        code: null,
+        details: null,
+        hint: null,
+    };
+}
+
+/**
+ * Fetches all registered doctors with their real-time presence status
+ * and returns structured diagnostics if the query fails.
+ */
+export async function fetchRegisteredDoctorsResult(): Promise<RegisteredDoctorsResult> {
+    const supabase = createClient();
+
+    try {
+        // Ensure we have an active authenticated session before querying RLS-protected tables
+        const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+        if (sessionErr) {
+            const diag = formatSupabaseErrorDetails(sessionErr);
+            console.error("Error reading auth session before fetching doctor profiles:", diag);
+            return { doctors: [], error: diag.message };
+        }
+        if (!sessionData?.session) {
+            return { doctors: [], error: "Please sign in to view available doctors." };
+        }
+
+        // 1. Query registered users with role 'doctor' (with fallback if specialty column is absent)
+        let profiles: Array<{
+            id: string;
+            name: string;
+            role: string;
+            specialty?: string | null;
+            created_at?: string;
+        }> | null = null;
+        let profileErr: unknown = null;
+
+        const primaryRes = await supabase
+            .from("user_profiles")
+            .select("id, name, role, specialty, created_at")
+            .eq("role", "doctor")
+            .order("name", { ascending: true });
+
+        if (primaryRes.error && (primaryRes.error.code === "42703" || primaryRes.error.code === "PGRST204")) {
+            const fallbackRes = await supabase
+                .from("user_profiles")
+                .select("id, name, role, created_at")
+                .eq("role", "doctor")
+                .order("name", { ascending: true });
+            profiles = fallbackRes.data;
+            profileErr = fallbackRes.error;
+        } else {
+            profiles = primaryRes.data;
+            profileErr = primaryRes.error;
+        }
+
+        if (profileErr) {
+            const diag = formatSupabaseErrorDetails(profileErr);
+            console.error("Error fetching doctor profiles:", diag);
+            return {
+                doctors: [],
+                error: diag.message || "Unable to load registered doctors.",
+            };
+        }
+
+        if (!profiles || profiles.length === 0) {
+            return { doctors: [], error: null };
+        }
+
+        // 2. Query user_presence for fetched doctors only
+        const doctorIds = profiles.map((doc) => doc.id);
+        const { data: presenceData, error: presenceErr } = await supabase
+            .from("user_presence")
+            .select("user_id, is_online, last_seen")
+            .in("user_id", doctorIds);
+
+        if (presenceErr) {
+            console.warn("Error fetching doctor presence data:", formatSupabaseErrorDetails(presenceErr));
+        }
+
+        const presenceMap = new Map<string, { is_online: boolean; last_seen: string | null }>();
+        if (presenceData) {
+            for (const p of presenceData) {
+                presenceMap.set(p.user_id, {
+                    is_online: Boolean(p.is_online),
+                    last_seen: p.last_seen || null,
+                });
+            }
+        }
+
+        const now = Date.now();
+        const STALE_HEARTBEAT_THRESHOLD_MS = 90 * 1000; // 90 seconds
+
+        const doctors = profiles.map((doc) => {
+            const presence = presenceMap.get(doc.id);
+            let isOnline = false;
+
+            if (presence && presence.is_online && presence.last_seen) {
+                const lastSeenTime = new Date(presence.last_seen).getTime();
+                if (now - lastSeenTime <= STALE_HEARTBEAT_THRESHOLD_MS) {
+                    isOnline = true;
+                }
+            }
+
+            return {
+                id: doc.id,
+                name: doc.name || "Physician",
+                role: "doctor",
+                is_online: isOnline,
+                last_seen: presence?.last_seen || null,
+                specialization: doc.specialty?.trim() || "General Practice",
+                experience: undefined,
+                avatar_url: undefined,
+            };
+        });
+
+        return { doctors, error: null };
+    } catch (err) {
+        const diag = formatSupabaseErrorDetails(err);
+        console.error("Error fetching doctor profiles:", diag);
+        return { doctors: [], error: diag.message };
+    }
+}
+
 /**
  * Fetches all registered doctors with their real-time presence status.
  * Doctors with a last_seen older than 90 seconds are considered offline (stale heartbeat).
  */
 export async function getRegisteredDoctors(): Promise<DoctorProfile[]> {
-    const supabase = createClient();
-
-    // 1. Query all users with role 'doctor'
-    const { data: profiles, error: profileErr } = await supabase
-        .from("user_profiles")
-        .select("id, name, role, created_at")
-        .eq("role", "doctor");
-
-    if (profileErr) {
-        console.error("Error fetching doctor profiles:", profileErr);
-        return [];
-    }
-
-    if (!profiles || profiles.length === 0) {
-        return [];
-    }
-
-    // 2. Query user_presence table
-    const { data: presenceData, error: presenceErr } = await supabase
-        .from("user_presence")
-        .select("user_id, is_online, last_seen");
-
-    if (presenceErr) {
-        console.warn("Error fetching presence data:", presenceErr);
-    }
-
-    const presenceMap = new Map<string, { is_online: boolean; last_seen: string | null }>();
-    if (presenceData) {
-        for (const p of presenceData) {
-            presenceMap.set(p.user_id, {
-                is_online: Boolean(p.is_online),
-                last_seen: p.last_seen || null,
-            });
-        }
-    }
-
-    const now = Date.now();
-    const STALE_HEARTBEAT_THRESHOLD_MS = 90 * 1000; // 90 seconds
-
-    // 3. Map into DoctorProfile with realistic clinical specializations
-    const specializations = [
-        "General Medicine",
-        "Cardiology",
-        "Neurology",
-        "Internal Medicine",
-        "Pediatrics",
-    ];
-
-    return profiles.map((doc, idx) => {
-        const presence = presenceMap.get(doc.id);
-        let isOnline = false;
-
-        if (presence && presence.is_online && presence.last_seen) {
-            const lastSeenTime = new Date(presence.last_seen).getTime();
-            // Stale check
-            if (now - lastSeenTime <= STALE_HEARTBEAT_THRESHOLD_MS) {
-                isOnline = true;
-            }
-        }
-
-        return {
-            id: doc.id,
-            name: doc.name || "Dr. Physician",
-            role: "doctor",
-            is_online: isOnline,
-            last_seen: presence?.last_seen || null,
-            specialization: specializations[idx % specializations.length],
-            experience: `${5 + (idx * 2)} years exp.`,
-            avatar_url: undefined,
-        };
-    });
+    const result = await fetchRegisteredDoctorsResult();
+    return result.doctors;
 }
 
 export interface RegisteredPatient {
@@ -225,9 +324,10 @@ export async function createConsultationRequest(
 
     // 1. Try FastAPI backend proxy first (service-role insert, avoids client RLS 42501, syncs both tables)
     try {
-        const res = await fetch("http://localhost:8000/consultations/requests", {
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/requests`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders(accessToken),
             body: JSON.stringify({
                 patient_id: patientId,
                 doctor_id: doctorId,
@@ -347,7 +447,10 @@ export async function createConsultationRequest(
 export async function getPatientActiveRequest(patientId: string): Promise<ConsultationRequest | null> {
     // 1. Try FastAPI backend proxy first
     try {
-        const res = await fetch(`http://localhost:8000/consultations/requests?patient_id=${encodeURIComponent(patientId)}&status=pending`);
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/requests?patient_id=${encodeURIComponent(patientId)}&status=pending`, {
+            headers: getAuthHeaders(accessToken),
+        });
         if (res.ok) {
             const list = await res.json();
             if (Array.isArray(list) && list.length > 0) {
@@ -433,7 +536,10 @@ export async function getPatientActiveRequest(patientId: string): Promise<Consul
 export async function getDoctorPendingRequests(doctorId: string): Promise<ConsultationRequest[]> {
     // 1. Try FastAPI backend proxy first (merges consultation_requests and video_calls with service-role)
     try {
-        const res = await fetch(`http://localhost:8000/consultations/requests?doctor_id=${encodeURIComponent(doctorId)}&status=pending`);
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/requests?doctor_id=${encodeURIComponent(doctorId)}&status=pending`, {
+            headers: getAuthHeaders(accessToken),
+        });
         if (res.ok) {
             const list = await res.json();
             if (Array.isArray(list)) {
@@ -548,9 +654,10 @@ export async function respondToConsultationRequest(
 
     // 1. Try FastAPI backend proxy first (updates both tables atomically)
     try {
-        const res = await fetch(`http://localhost:8000/consultations/requests/${requestId}/respond`, {
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/requests/${requestId}/respond`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders(accessToken),
             body: JSON.stringify({
                 doctor_id: doctorId,
                 accept,
@@ -653,9 +760,10 @@ export async function cancelConsultationRequest(requestId: string, patientId: st
 
     // 1. Try FastAPI backend proxy first
     try {
-        const res = await fetch(`http://localhost:8000/consultations/requests/${requestId}/cancel`, {
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/requests/${requestId}/cancel`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders(accessToken),
             body: JSON.stringify({
                 patient_id: patientId,
                 doctor_id: doctorId,
@@ -1117,10 +1225,13 @@ export async function verifyRoomAccess(
 
     // 1. Try FastAPI backend proxy first (has service role key, bypasses RLS)
     try {
+        const accessToken = await getAccessToken();
         const queryParams = new URLSearchParams({ user_id: currentUserId });
         if (patientIdHint) queryParams.set("patient_id", patientIdHint);
 
-        const res = await fetch(`http://localhost:8000/consultations/rooms/${encodeURIComponent(cleanRoomId)}/verify?${queryParams.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/consultations/rooms/${encodeURIComponent(cleanRoomId)}/verify?${queryParams.toString()}`, {
+            headers: getAuthHeaders(accessToken),
+        });
         if (res.ok) {
             const data = await res.json();
             if (data.authorized) {
@@ -1542,9 +1653,10 @@ export async function saveConsultationTranscript(
 
     // 1. Try backend API proxy first (bypasses RLS issues via service role client)
     try {
-        const res = await fetch("http://localhost:8000/consultations/transcripts", {
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/transcripts`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders(accessToken),
             body: JSON.stringify({
                 room_id: roomId,
                 doctor_id: doctorId,
@@ -1661,7 +1773,10 @@ export async function getConsultationHistory(
     // 2. Fetch all transcripts for this user (try backend API with service role first, fallback to Supabase)
     let transcripts: any[] | null = null;
     try {
-        const res = await fetch(`http://localhost:8000/consultations/transcripts?user_id=${userId}&role=${role}`);
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/transcripts?user_id=${userId}&role=${role}`, {
+            headers: getAuthHeaders(accessToken),
+        });
         if (res.ok) {
             transcripts = await res.json();
         }
@@ -1918,9 +2033,10 @@ export async function generateClinicalReport(params: {
     doctorName?: string;
 }): Promise<{ success: boolean; report?: ClinicalReport; error?: string }> {
     try {
-        const res = await fetch("http://localhost:8000/consultations/generate-report", {
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/generate-report`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders(accessToken),
             body: JSON.stringify({
                 transcript_id: params.transcriptId,
                 room_id: params.roomId,
@@ -1992,9 +2108,10 @@ export async function approveClinicalReport(payload: {
     };
 }): Promise<{ success: boolean; reportId?: string; error?: string }> {
     try {
-        const res = await fetch("http://localhost:8000/consultations/approve-report", {
+        const accessToken = await getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/consultations/approve-report`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders(accessToken),
             body: JSON.stringify(payload),
         });
 
@@ -2021,11 +2138,12 @@ export async function getClinicalReports(
     roomId?: string
 ): Promise<ClinicalReport[]> {
     try {
-        let url = `http://localhost:8000/consultations/reports?user_id=${userId}&role=${role}`;
+        const accessToken = await getAccessToken();
+        let url = `${API_BASE_URL}/consultations/reports?user_id=${userId}&role=${role}`;
         if (roomId) {
             url += `&room_id=${encodeURIComponent(roomId)}`;
         }
-        const res = await fetch(url);
+        const res = await fetch(url, { headers: getAuthHeaders(accessToken) });
         if (res.ok) {
             const data = await res.json();
             return data;
@@ -2088,7 +2206,7 @@ export async function getClinicalReports(
                 assessment_and_impression: sd.assessment_and_impression || "",
                 consultation_outcome: sd.consultation_outcome || "",
                 source_disclosure: sd.source_disclosure || "",
-                clinic_name: sd.clinic_name || "DiagnoAssist Telehealth & Hospital Clinical Services",
+                clinic_name: sd.clinic_name || "AarogyaNote Clinical Documentation Services",
                 document_title: sd.document_title || "ELECTRONIC MEDICAL RECORD (EMR) — CLINICAL ENCOUNTER SUMMARY",
                 document_id: sd.document_id || `EMR-${rowRoomId || row.id}`,
                 encounter_type: sd.encounter_type || "Synchronous Telehealth Video Consultation",
@@ -2124,7 +2242,7 @@ export const SUPPORTED_MULTILINGUAL_LANGUAGES: LanguageOption[] = [
     { code: "pa", label: "Punjabi", native: "ਪੰਜਾਬੀ", bcp47: "pa-IN" },
 ];
 
-const BACKEND_API_BASE = "http://localhost:8000";
+const BACKEND_API_BASE = API_BASE_URL;
 
 export async function translateText(
     text: string,
@@ -2134,9 +2252,10 @@ export async function translateText(
     if (!text || !text.trim() || targetLanguage === sourceLanguage) {
         return text;
     }
+    const accessToken = await getAccessToken();
     const res = await fetch(`${BACKEND_API_BASE}/multilingual/translate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(accessToken),
         body: JSON.stringify({
             text,
             target_language: targetLanguage,
@@ -2159,9 +2278,10 @@ export async function translateTranscript(
     if (!transcript || !transcript.trim() || targetLanguage === "en") {
         return transcript;
     }
+    const accessToken = await getAccessToken();
     const res = await fetch(`${BACKEND_API_BASE}/multilingual/translate-transcript`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(accessToken),
         body: JSON.stringify({
             transcript,
             target_language: targetLanguage,
@@ -2185,9 +2305,10 @@ export async function translateClinicalReport(
     if (!report || targetLanguage === "en") {
         return report;
     }
+    const accessToken = await getAccessToken();
     const res = await fetch(`${BACKEND_API_BASE}/multilingual/translate-report`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(accessToken),
         body: JSON.stringify({
             report,
             target_language: targetLanguage,
@@ -2209,9 +2330,10 @@ export async function askMedicalChatbot(
     conversationHistory?: any[],
     patientId?: string
 ): Promise<{ reply: string; language: string; is_emergency: boolean; matched_topics: string[]; has_patient_context?: boolean }> {
+    const accessToken = await getAccessToken();
     const res = await fetch(`${BACKEND_API_BASE}/consultations/chatbot`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(accessToken),
         body: JSON.stringify({
             message,
             language,
@@ -2226,9 +2348,10 @@ export async function askMedicalChatbot(
 }
 
 export async function fetchSpeechAudio(text: string, languageCode = "hi-IN"): Promise<string> {
+    const accessToken = await getAccessToken();
     const res = await fetch(`${BACKEND_API_BASE}/multilingual/tts`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(accessToken),
         body: JSON.stringify({
             text,
             language_code: languageCode,

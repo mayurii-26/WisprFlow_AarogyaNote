@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
+import { getTranscribeWsUrl } from "@/lib/apiConfig";
+import { getAccessToken } from "@/lib/consultationService";
 
 function floatTo16BitPCM(input: Float32Array): ArrayBuffer {
     const output = new Int16Array(input.length);
@@ -67,14 +69,26 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
         const activeLang = customLang || language;
 
         try {
+            const token = await getAccessToken();
+            if (!token) {
+                const msg = "Authentication required for live speech transcription.";
+                setError(msg);
+                if (options.onError) options.onError(msg);
+                stopListening();
+                return;
+            }
+
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             streamRef.current = stream;
 
-            const wsUrl = `ws://localhost:8000/ws/transcribe?lang=${activeLang}`;
+            const wsUrl = getTranscribeWsUrl(activeLang);
             const ws = new WebSocket(wsUrl);
             wsRef.current = ws;
+            let isWsAuthed = false;
 
             ws.onopen = () => {
+                ws.send(JSON.stringify({ action: "auth", token }));
+                isWsAuthed = true;
                 setIsListening(true);
                 setInterimText("Listening... Speak clearly.");
             };
@@ -147,7 +161,7 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
             const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
             processor.onaudioprocess = (e) => {
-                if (ws.readyState === WebSocket.OPEN) {
+                if (isWsAuthed && ws.readyState === WebSocket.OPEN) {
                     const input = e.inputBuffer.getChannelData(0);
                     const pcm = floatTo16BitPCM(input);
                     ws.send(pcm);

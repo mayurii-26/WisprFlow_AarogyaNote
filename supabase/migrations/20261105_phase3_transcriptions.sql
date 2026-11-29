@@ -11,18 +11,18 @@ ALTER TABLE public.transcriptions ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    -- Policy: Allow doctors and patients to read their own transcripts
+    -- Policy: Allow doctors and patients to read their own transcripts (walk-ins remain doctor-only)
     IF NOT EXISTS (
         SELECT 1 FROM pg_policies 
         WHERE schemaname = 'public' 
           AND tablename = 'transcriptions' 
-          AND policyname = 'Allow participants to read transcriptions'
+          AND policyname IN ('Allow participants to read transcriptions', 'Participants can read transcriptions')
     ) THEN
-        CREATE POLICY "Allow participants to read transcriptions"
+        CREATE POLICY "Participants can read transcriptions"
             ON public.transcriptions
             FOR SELECT
             TO authenticated
-            USING (auth.uid() = doctor_id OR auth.uid() = patient_id);
+            USING (auth.uid() = doctor_id OR (patient_id IS NOT NULL AND auth.uid() = patient_id));
     END IF;
 
     -- Policy: Allow doctors and patients to insert transcriptions for their sessions
@@ -30,13 +30,13 @@ BEGIN
         SELECT 1 FROM pg_policies 
         WHERE schemaname = 'public' 
           AND tablename = 'transcriptions' 
-          AND policyname = 'Allow participants to insert transcriptions'
+          AND policyname IN ('Allow participants to insert transcriptions', 'Participants can insert transcriptions')
     ) THEN
-        CREATE POLICY "Allow participants to insert transcriptions"
+        CREATE POLICY "Participants can insert transcriptions"
             ON public.transcriptions
             FOR INSERT
             TO authenticated
-            WITH CHECK (auth.uid() = doctor_id OR auth.uid() = patient_id);
+            WITH CHECK (auth.uid() = doctor_id OR (patient_id IS NOT NULL AND auth.uid() = patient_id));
     END IF;
 
     -- Policy: Allow doctors and patients to update their transcripts
@@ -44,13 +44,14 @@ BEGIN
         SELECT 1 FROM pg_policies 
         WHERE schemaname = 'public' 
           AND tablename = 'transcriptions' 
-          AND policyname = 'Allow participants to update transcriptions'
+          AND policyname IN ('Allow participants to update transcriptions', 'Participants can update transcriptions')
     ) THEN
-        CREATE POLICY "Allow participants to update transcriptions"
+        CREATE POLICY "Participants can update transcriptions"
             ON public.transcriptions
             FOR UPDATE
             TO authenticated
-            USING (auth.uid() = doctor_id OR auth.uid() = patient_id);
+            USING (auth.uid() = doctor_id OR (patient_id IS NOT NULL AND auth.uid() = patient_id))
+            WITH CHECK (auth.uid() = doctor_id OR (patient_id IS NOT NULL AND auth.uid() = patient_id));
     END IF;
 END $$;
 

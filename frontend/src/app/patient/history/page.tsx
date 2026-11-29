@@ -25,7 +25,6 @@ export default function PatientHistoryPage() {
     const [patientProfileName, setPatientProfileName] = useState<string>("Patient");
     const [copySuccess, setCopySuccess] = useState(false);
 
-    // Multilingual Transcript State
     const [transcriptLang, setTranscriptLang] = useState<string>("en");
     const [isTranslatingTranscript, setIsTranslatingTranscript] = useState(false);
     const [transcriptTranslations, setTranscriptTranslations] = useState<Record<string, Record<string, string>>>({});
@@ -89,7 +88,6 @@ export default function PatientHistoryPage() {
                 getClinicalReports(user.id, "patient"),
             ]);
             setHistory(historyData);
-            // Patients only receive approved reports (filtered by backend or client)
             setReports(reportsData.filter((r) => r.status === "approved"));
         } catch (err) {
             console.error("Failed to load patient history and reports:", err);
@@ -131,7 +129,6 @@ export default function PatientHistoryPage() {
         setTimeout(() => setCopySuccess(false), 2500);
     };
 
-    // Find existing clinical report for a consultation item (strictly matched per encounter)
     const getReportForItem = (item: CompletedConsultation): ClinicalReport | undefined => {
         return reports.find((r) => {
             if (item.roomId && r.room_id && r.room_id === item.roomId) return true;
@@ -143,204 +140,148 @@ export default function PatientHistoryPage() {
 
     return (
         <div style={{ paddingBottom: "40px" }}>
-            <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="an-page-header">
                 <div>
-                    <h1 style={{ fontSize: "1.75rem", fontWeight: 700, margin: 0 }}>Consultation History</h1>
-                    <p style={{ color: "var(--d-text-muted)", marginTop: "4px" }}>
-                        Review past clinical encounters, approved medical summaries, diagnoses, and saved transcripts
-                    </p>
+                    <div className="an-eyebrow">Visit Archive</div>
+                    <h1>Consultation History</h1>
+                    <p>Review past consultations, clinician-approved summaries, diagnoses, and translated transcripts</p>
                 </div>
-                <button
-                    onClick={loadHistoryAndReports}
-                    style={{
-                        padding: "8px 16px",
-                        borderRadius: "var(--d-radius-sm)",
-                        border: "1px solid var(--d-border)",
-                        background: "var(--d-surface)",
-                        cursor: "pointer",
-                        fontSize: "0.85rem",
-                        fontWeight: 600,
-                    }}
-                >
+                <button type="button" onClick={loadHistoryAndReports} className="an-btn-secondary">
                     Refresh
                 </button>
             </div>
 
-            <div className="dashboard-grid">
-                <div className="card full-width">
-                    <div className="card-header">
-                        <div className="card-header-left">
-                            <div className="card-header-icon green">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                                    <polyline points="14 2 14 8 20 8" />
-                                    <line x1="16" y1="13" x2="8" y2="13" />
-                                    <line x1="16" y1="17" x2="8" y2="17" />
-                                </svg>
-                            </div>
-                            <div>
-                                <div className="card-title">Past Medical Encounters</div>
-                                <div className="card-subtitle">
-                                    {history.length} {history.length === 1 ? "record" : "records"} found in EMR database
-                                </div>
+            <div className="card">
+                <div className="card-header">
+                    <div className="card-header-left">
+                        <div className="card-header-icon green">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="16" y1="13" x2="8" y2="13" />
+                                <line x1="16" y1="17" x2="8" y2="17" />
+                            </svg>
+                        </div>
+                        <div>
+                            <div className="card-title">Past Medical Encounters</div>
+                            <div className="card-subtitle">
+                                {history.length} {history.length === 1 ? "record" : "records"} found in EMR database
                             </div>
                         </div>
-                        <span className="status-badge completed">Verified EMR</span>
                     </div>
+                    <span className="status-badge completed">Verified EMR</span>
+                </div>
 
-                    {/* Multilingual Notice Banner */}
-                    <div
-                        style={{
-                            padding: "10px 22px",
-                            background: "linear-gradient(90deg, #EFF6FF 0%, #F0FDF4 100%)",
-                            borderBottom: "1px solid #DBEAFE",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            fontSize: "0.82rem",
-                            color: "#1E40AF",
-                            flexWrap: "wrap",
-                            gap: "8px",
-                        }}
-                    >
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <span>🌐</span>
-                            <span>
-                                <strong>Multilingual Clinical Intelligence Active:</strong> Click <strong>&quot;🌐 Transcript&quot;</strong> to read your conversation in 9 Indian languages, or <strong>&quot;View Clinical Report&quot;</strong> to read &amp; export translated medical records.
-                            </span>
-                        </div>
-                        <span style={{ fontSize: "0.75rem", background: "#DBEAFE", color: "#1D4ED8", padding: "2px 8px", borderRadius: "10px", fontWeight: 600 }}>
-                            Gnani AI Vachana
+                {/* Multilingual Notice Banner */}
+                <div
+                    style={{
+                        padding: "11px 20px",
+                        background: "var(--an-sage-pale)",
+                        borderBottom: "1px solid var(--an-border)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        fontSize: "0.82rem",
+                        color: "var(--an-text-strong)",
+                        flexWrap: "wrap",
+                        gap: "8px",
+                    }}
+                >
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <span>🌐</span>
+                        <span>
+                            <strong>Multilingual Clinical Support:</strong> Open <strong>&quot;🌐 Transcript&quot;</strong> to read your visit dialogue in 9 Indian languages, or <strong>&quot;View Clinical Report&quot;</strong> to export signed medical records.
                         </span>
                     </div>
+                    <span className="an-pill forest">Gnani AI Vachana</span>
+                </div>
 
-                    <div className="card-body" style={{ padding: 0 }}>
-                        {loading ? (
-                            <div style={{ padding: "40px", textAlign: "center", color: "var(--d-text-muted)" }}>
-                                Loading your consultation history...
-                            </div>
-                        ) : history.length === 0 ? (
-                            <div style={{ padding: "50px 20px", textAlign: "center", color: "var(--d-text-muted)" }}>
-                                <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ margin: "0 auto 12px", display: "block", opacity: 0.4 }}>
-                                    <rect x="2" y="4" width="20" height="16" rx="2" />
-                                    <path d="M7 15h0M2 9.5h20" />
-                                </svg>
-                                <h3 style={{ margin: "0 0 6px 0", fontSize: "1.1rem" }}>No Past Consultations Yet</h3>
-                                <p style={{ margin: 0, fontSize: "0.85rem" }}>
-                                    When you finish a live video consultation with a doctor, your session records and doctor-approved clinical summaries will be listed here.
-                                </p>
-                            </div>
-                        ) : (
-                            <div style={{ overflowX: "auto" }}>
-                                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.88rem" }}>
-                                    <thead>
-                                        <tr style={{ borderBottom: "1px solid var(--d-border)", background: "var(--d-surface-alt, #F8FAFC)" }}>
-                                            <th style={{ padding: "12px 18px", fontWeight: 600, color: "var(--d-text-muted)" }}>Date &amp; Time</th>
-                                            <th style={{ padding: "12px 18px", fontWeight: 600, color: "var(--d-text-muted)" }}>Physician</th>
-                                            <th style={{ padding: "12px 18px", fontWeight: 600, color: "var(--d-text-muted)" }}>Consultation Reason</th>
-                                            <th style={{ padding: "12px 18px", fontWeight: 600, color: "var(--d-text-muted)" }}>Duration</th>
-                                            <th style={{ padding: "12px 18px", fontWeight: 600, color: "var(--d-text-muted)" }}>Doctor Report</th>
-                                            <th style={{ padding: "12px 18px", fontWeight: 600, color: "var(--d-text-muted)", textAlign: "right" }}>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {history.map((item) => {
-                                            const matchedReport = getReportForItem(item);
+                <div className="card-body" style={{ padding: 0 }}>
+                    {loading ? (
+                        <div style={{ padding: "40px", textAlign: "center", color: "var(--an-muted)" }}>
+                            Loading your consultation history...
+                        </div>
+                    ) : history.length === 0 ? (
+                        <div style={{ padding: "48px 20px", textAlign: "center", color: "var(--an-muted)" }}>
+                            <h3 style={{ margin: "0 0 6px 0", fontSize: "1.08rem", color: "var(--an-forest)" }}>No Past Consultations Yet</h3>
+                            <p style={{ margin: 0, fontSize: "0.85rem" }}>
+                                Once you finish a consultation with a doctor, your session transcripts and approved clinical summaries will appear here.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="an-table-wrap">
+                            <table className="an-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date &amp; Time</th>
+                                        <th>Physician</th>
+                                        <th>Consultation Reason</th>
+                                        <th>Duration</th>
+                                        <th>Doctor Report</th>
+                                        <th style={{ textAlign: "right" }}>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {history.map((item) => {
+                                        const matchedReport = getReportForItem(item);
 
-                                            return (
-                                                <tr key={item.id} style={{ borderBottom: "1px solid var(--d-border)" }}>
-                                                    <td style={{ padding: "14px 18px", whiteSpace: "nowrap" }}>
-                                                        <strong>{formatDate(item.createdAt)}</strong>
-                                                    </td>
-                                                    <td style={{ padding: "14px 18px" }}>
-                                                        <span style={{ fontWeight: 600, color: "var(--d-primary)" }}>{item.doctorName}</span>
-                                                    </td>
-                                                    <td style={{ padding: "14px 18px", maxWidth: "240px" }}>
-                                                        <span style={{ display: "inline-block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "230px" }}>
-                                                            {item.reason || "General Medical Consultation"}
-                                                        </span>
-                                                    </td>
-                                                    <td style={{ padding: "14px 18px", whiteSpace: "nowrap" }}>
-                                                        {formatDuration(item.duration)}
-                                                    </td>
-                                                    <td style={{ padding: "14px 18px" }}>
-                                                        {matchedReport ? (
-                                                            <span
-                                                                style={{
-                                                                    fontSize: "0.75rem",
-                                                                    fontWeight: 700,
-                                                                    padding: "3px 8px",
-                                                                    borderRadius: "10px",
-                                                                    background: "#DCFCE7",
-                                                                    color: "#15803D",
-                                                                    border: "1px solid #86EFAC",
-                                                                }}
-                                                            >
-                                                                ✓ Approved EMR
-                                                            </span>
-                                                        ) : (
-                                                            <span
-                                                                style={{
-                                                                    fontSize: "0.75rem",
-                                                                    color: "var(--d-text-muted)",
-                                                                }}
-                                                            >
-                                                                In Review
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                    <td style={{ padding: "14px 18px", textAlign: "right" }}>
-                                                        <div style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
-                                                            {matchedReport && (
-                                                                <button
-                                                                    onClick={() => {
-                                                                        setActiveDoctorName(item.doctorName || matchedReport.doctor_name || "Doctor");
-                                                                        setActivePatientName(item.patientName || matchedReport.patient_name || patientProfileName || "Patient");
-                                                                        setActiveReport(matchedReport);
-                                                                    }}
-                                                                    style={{
-                                                                        padding: "6px 12px",
-                                                                        borderRadius: "var(--d-radius-sm)",
-                                                                        border: "1px solid #16A34A",
-                                                                        background: "#F0FDF4",
-                                                                        color: "#166534",
-                                                                        fontWeight: 700,
-                                                                        cursor: "pointer",
-                                                                        fontSize: "0.82rem",
-                                                                    }}
-                                                                >
-                                                                    View Clinical Report
-                                                                </button>
-                                                            )}
+                                        return (
+                                            <tr key={item.id}>
+                                                <td style={{ whiteSpace: "nowrap" }}>
+                                                    <strong>{formatDate(item.createdAt)}</strong>
+                                                </td>
+                                                <td>
+                                                    <span style={{ fontWeight: 700, color: "var(--an-forest)" }}>{item.doctorName}</span>
+                                                </td>
+                                                <td style={{ maxWidth: "240px" }}>
+                                                    <span style={{ display: "inline-block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "230px" }}>
+                                                        {item.reason || "General Medical Consultation"}
+                                                    </span>
+                                                </td>
+                                                <td style={{ whiteSpace: "nowrap" }}>{formatDuration(item.duration)}</td>
+                                                <td>
+                                                    {matchedReport ? (
+                                                        <span className="an-pill green">✓ Approved EMR</span>
+                                                    ) : (
+                                                        <span className="an-pill slate">In Review</span>
+                                                    )}
+                                                </td>
+                                                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                                    <div style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
+                                                        {matchedReport && (
                                                             <button
-                                                                onClick={() => setSelectedConsultation(item)}
-                                                                style={{
-                                                                    padding: "6px 12px",
-                                                                    borderRadius: "var(--d-radius-sm)",
-                                                                    border: "1px solid var(--d-primary)",
-                                                                    background: "#FFFFFF",
-                                                                    color: "var(--d-primary)",
-                                                                    fontWeight: 600,
-                                                                    cursor: "pointer",
-                                                                    fontSize: "0.82rem",
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setActiveDoctorName(item.doctorName || matchedReport.doctor_name || "Doctor");
+                                                                    setActivePatientName(item.patientName || matchedReport.patient_name || patientProfileName || "Patient");
+                                                                    setActiveReport(matchedReport);
                                                                 }}
+                                                                className="an-btn-primary"
+                                                                style={{ padding: "6px 12px", fontSize: "0.78rem", background: "var(--an-success)" }}
                                                             >
-                                                                🌐 Transcript
+                                                                View Clinical Report
                                                             </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSelectedConsultation(item)}
+                                                            className="an-btn-secondary"
+                                                            style={{ padding: "6px 12px", fontSize: "0.78rem" }}
+                                                        >
+                                                            🌐 Transcript
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* Approved Clinical Report Modal for Patient (Read-Only) */}
             {activeReport && user?.id && (
                 <ClinicalReportModal
                     report={activeReport}
@@ -352,79 +293,41 @@ export default function PatientHistoryPage() {
                 />
             )}
 
-            {/* Transcript Modal Dialog */}
+            {/* Transcript Modal */}
             {selectedConsultation && (
-                <div
-                    style={{
-                        position: "fixed",
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        background: "rgba(15, 23, 42, 0.6)",
-                        backdropFilter: "blur(4px)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        zIndex: 100,
-                        padding: "20px",
-                    }}
-                >
+                <div className="an-modal-backdrop">
                     <div
+                        className="card"
                         style={{
-                            background: "var(--d-surface, #FFFFFF)",
-                            borderRadius: "var(--d-radius, 12px)",
                             maxWidth: "700px",
                             width: "100%",
                             maxHeight: "85vh",
                             display: "flex",
                             flexDirection: "column",
-                            boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
-                            border: "1px solid var(--d-border)",
                             overflow: "hidden",
                         }}
                     >
-                        {/* Modal Header with Language Selector */}
-                        <div
-                            style={{
-                                padding: "18px 24px",
-                                borderBottom: "1px solid var(--d-border)",
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                                flexWrap: "wrap",
-                                gap: "10px",
-                            }}
-                        >
+                        <div className="card-header" style={{ flexWrap: "wrap", gap: "10px" }}>
                             <div>
-                                <h3 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700 }}>
+                                <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "var(--an-forest)" }}>
                                     Consultation Speech Transcript
                                 </h3>
-                                <p style={{ margin: "3px 0 0", color: "var(--d-text-muted)", fontSize: "0.82rem" }}>
-                                    Physician: <strong>{selectedConsultation.doctorName}</strong> • {formatDate(selectedConsultation.createdAt)}
+                                <p style={{ margin: "3px 0 0", color: "var(--an-muted)", fontSize: "0.82rem" }}>
+                                    Physician: <strong>{selectedConsultation.doctorName}</strong> · {formatDate(selectedConsultation.createdAt)}
                                 </p>
                             </div>
 
-                            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                                {/* Language dropdown */}
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                                 <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                                    <label htmlFor="patient-transcript-lang" style={{ fontSize: "0.8rem", color: "var(--d-text-muted)", fontWeight: 500 }}>
+                                    <label htmlFor="patient-transcript-lang" style={{ fontSize: "0.78rem", color: "var(--an-muted)", fontWeight: 600 }}>
                                         Language:
                                     </label>
                                     <select
                                         id="patient-transcript-lang"
+                                        className="an-select"
                                         value={transcriptLang}
                                         onChange={(e) => handleTranscriptLangChange(e.target.value)}
-                                        style={{
-                                            padding: "5px 10px",
-                                            borderRadius: "var(--d-radius-sm)",
-                                            border: "1px solid var(--d-border)",
-                                            background: "var(--d-surface)",
-                                            color: "var(--d-text)",
-                                            fontSize: "0.82rem",
-                                            fontWeight: 600,
-                                            cursor: "pointer",
-                                        }}
+                                        style={{ width: "auto", padding: "5px 10px", fontSize: "0.8rem" }}
                                     >
                                         <option value="en">English (Original)</option>
                                         {SUPPORTED_MULTILINGUAL_LANGUAGES.filter((l) => l.code !== "en").map((l) => (
@@ -436,129 +339,59 @@ export default function PatientHistoryPage() {
                                 </div>
 
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         setSelectedConsultation(null);
                                         setTranscriptLang("en");
                                     }}
-                                    style={{
-                                        background: "none",
-                                        border: "none",
-                                        fontSize: "1.4rem",
-                                        color: "var(--d-text-muted)",
-                                        cursor: "pointer",
-                                    }}
+                                    style={{ background: "none", border: "none", fontSize: "1.4rem", color: "var(--an-muted)", cursor: "pointer" }}
                                 >
                                     ×
                                 </button>
                             </div>
                         </div>
 
-                        {/* Modal Metadata Summary */}
                         <div
                             style={{
-                                padding: "12px 24px",
-                                background: "var(--d-surface-alt, #F8FAFC)",
-                                borderBottom: "1px solid var(--d-border)",
+                                padding: "12px 20px",
+                                background: "var(--an-ivory-soft)",
+                                borderBottom: "1px solid var(--an-border)",
                                 display: "flex",
                                 justifyContent: "space-between",
                                 alignItems: "center",
-                                gap: "20px",
+                                gap: "16px",
                                 fontSize: "0.82rem",
-                                color: "var(--d-text)",
                                 flexWrap: "wrap",
                             }}
                         >
-                            <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
-                                <div>
-                                    <span style={{ color: "var(--d-text-muted)" }}>Session Duration:</span>{" "}
-                                    <strong>{formatDuration(selectedConsultation.duration)}</strong>
-                                </div>
-                                <div>
-                                    <span style={{ color: "var(--d-text-muted)" }}>Physician:</span>{" "}
-                                    <strong>{selectedConsultation.doctorName}</strong>
-                                </div>
-                                <div>
-                                    <span style={{ color: "var(--d-text-muted)" }}>Reason:</span>{" "}
-                                    <strong>{selectedConsultation.reason || "General Medical Consultation"}</strong>
-                                </div>
+                            <div style={{ display: "flex", gap: "14px", flexWrap: "wrap" }}>
+                                <span><span style={{ color: "var(--an-muted)" }}>Duration:</span> <strong>{formatDuration(selectedConsultation.duration)}</strong></span>
+                                <span><span style={{ color: "var(--an-muted)" }}>Physician:</span> <strong>{selectedConsultation.doctorName}</strong></span>
+                                <span><span style={{ color: "var(--an-muted)" }}>Reason:</span> <strong>{selectedConsultation.reason || "General Consultation"}</strong></span>
                             </div>
 
-                            {/* Status badge */}
-                            <div>
-                                {transcriptLang !== "en" ? (
-                                    <span
-                                        style={{
-                                            padding: "3px 8px",
-                                            borderRadius: "12px",
-                                            fontSize: "0.74rem",
-                                            fontWeight: 600,
-                                            background: "#EFF6FF",
-                                            color: "#1D4ED8",
-                                            border: "1px solid #BFDBFE",
-                                        }}
-                                    >
-                                        Gnani Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === transcriptLang)?.label || transcriptLang})
-                                    </span>
-                                ) : (
-                                    <span
-                                        style={{
-                                            padding: "3px 8px",
-                                            borderRadius: "12px",
-                                            fontSize: "0.74rem",
-                                            fontWeight: 600,
-                                            background: "#F3F4F6",
-                                            color: "#4B5563",
-                                        }}
-                                    >
-                                        Original Speech
-                                    </span>
-                                )}
-                            </div>
+                            {transcriptLang !== "en" ? (
+                                <span className="an-pill info">
+                                    Gnani Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === transcriptLang)?.label || transcriptLang})
+                                </span>
+                            ) : (
+                                <span className="an-pill slate">Original Speech</span>
+                            )}
                         </div>
 
-                        {/* Translation progress feedback */}
                         {isTranslatingTranscript && (
-                            <div
-                                style={{
-                                    padding: "8px 24px",
-                                    background: "#FEF3C7",
-                                    borderBottom: "1px solid #FCD34D",
-                                    fontSize: "0.8rem",
-                                    color: "#92400E",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "8px",
-                                }}
-                            >
-                                <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#F59E0B", animation: "pulse 1.2s infinite" }} />
+                            <div className="an-alert warning" style={{ borderRadius: 0, marginBottom: 0 }}>
                                 Translating dialogue log into {SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === transcriptLang)?.label}...
                             </div>
                         )}
 
                         {transcriptTransError && (
-                            <div
-                                style={{
-                                    padding: "8px 24px",
-                                    background: "#FEE2E2",
-                                    borderBottom: "1px solid #FCA5A5",
-                                    fontSize: "0.8rem",
-                                    color: "#B91C1C",
-                                }}
-                            >
-                                ⚠️ Translation failed: {transcriptTransError} (Showing original English transcript)
+                            <div className="an-alert error" style={{ borderRadius: 0, marginBottom: 0 }}>
+                                ⚠ Translation failed: {transcriptTransError} (Showing original English transcript)
                             </div>
                         )}
 
-                        {/* Transcript Dialogue Content */}
-                        <div
-                            style={{
-                                padding: "20px 24px",
-                                overflowY: "auto",
-                                flex: 1,
-                                fontSize: "0.9rem",
-                                lineHeight: "1.6",
-                            }}
-                        >
+                        <div style={{ padding: "18px 20px", overflowY: "auto", flex: 1, fontSize: "0.88rem", lineHeight: 1.6 }}>
                             {selectedConsultation.transcript ? (
                                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                                     {((transcriptLang !== "en" && transcriptTranslations[selectedConsultation.id || selectedConsultation.roomId]?.[transcriptLang]) || selectedConsultation.transcript)
@@ -570,10 +403,10 @@ export default function PatientHistoryPage() {
                                                     key={idx}
                                                     style={{
                                                         padding: "10px 14px",
-                                                        borderRadius: "8px",
-                                                        background: isDoctor ? "#EFF6FF" : "#F0FDF4",
-                                                        border: `1px solid ${isDoctor ? "#BFDBFE" : "#BBF7D0"}`,
-                                                        color: isDoctor ? "#1E40AF" : "#166534",
+                                                        borderRadius: "var(--an-radius-sm)",
+                                                        background: isDoctor ? "var(--an-sage-pale)" : "var(--an-terracotta-soft)",
+                                                        border: `1px solid ${isDoctor ? "var(--an-sage)" : "rgba(196, 124, 90, 0.35)"}`,
+                                                        color: isDoctor ? "var(--an-forest)" : "var(--an-text-strong)",
                                                     }}
                                                 >
                                                     {line}
@@ -582,56 +415,34 @@ export default function PatientHistoryPage() {
                                         })}
                                 </div>
                             ) : (
-                                <p style={{ color: "var(--d-text-muted)", fontStyle: "italic", textAlign: "center", margin: "40px 0" }}>
+                                <p style={{ color: "var(--an-muted)", fontStyle: "italic", textAlign: "center", margin: "40px 0" }}>
                                     No speech dialogue was recorded for this session.
                                 </p>
                             )}
                         </div>
 
-                        {/* Modal Footer */}
                         <div
                             style={{
-                                padding: "14px 24px",
-                                borderTop: "1px solid var(--d-border)",
+                                padding: "14px 20px",
+                                borderTop: "1px solid var(--an-border)",
                                 display: "flex",
                                 justifyContent: "space-between",
                                 alignItems: "center",
-                                background: "var(--d-surface, #FFFFFF)",
+                                background: "var(--an-white)",
                             }}
                         >
                             {selectedConsultation.transcript ? (
                                 <button
+                                    type="button"
                                     onClick={() => handleCopyTranscript(selectedConsultation.transcript)}
-                                    style={{
-                                        padding: "8px 16px",
-                                        borderRadius: "var(--d-radius-sm)",
-                                        border: "1px solid var(--d-border)",
-                                        background: "transparent",
-                                        cursor: "pointer",
-                                        fontSize: "0.85rem",
-                                        fontWeight: 600,
-                                        color: copySuccess ? "#16A34A" : "var(--d-text)",
-                                    }}
+                                    className="an-btn-secondary"
+                                    style={{ color: copySuccess ? "var(--an-success)" : undefined }}
                                 >
                                     {copySuccess ? "✓ Copied to Clipboard" : "Copy Dialogue Log"}
                                 </button>
-                            ) : (
-                                <div />
-                            )}
+                            ) : <div />}
 
-                            <button
-                                onClick={() => setSelectedConsultation(null)}
-                                style={{
-                                    padding: "8px 20px",
-                                    borderRadius: "var(--d-radius-sm)",
-                                    border: "none",
-                                    background: "var(--d-primary)",
-                                    color: "#FFF",
-                                    cursor: "pointer",
-                                    fontSize: "0.85rem",
-                                    fontWeight: 600,
-                                }}
-                            >
+                            <button type="button" onClick={() => setSelectedConsultation(null)} className="an-btn-primary">
                                 Close
                             </button>
                         </div>

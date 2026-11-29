@@ -2,12 +2,14 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { getTranscribeWsUrl } from "@/lib/apiConfig";
 import {
     broadcastRoomSignal,
     subscribeToRoomSignaling,
     saveConsultationTranscript,
     generateClinicalReport,
     getRegisteredPatients,
+    getAccessToken,
     type RoomSignal,
     type ClinicalReport,
     type RegisteredPatient,
@@ -648,14 +650,23 @@ export default function VoicePanel({
         }
 
         try {
+            const token = await getAccessToken();
+            if (!token) {
+                setErrorMessage("Your session has expired. Please sign in again to start voice transcription.");
+                return;
+            }
+
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
-            const wsUrl = `ws://localhost:8000/ws/transcribe?lang=${language}`;
+            const wsUrl = getTranscribeWsUrl(language);
             const ws = new WebSocket(wsUrl);
             websocketRef.current = ws;
+            let isWsAuthed = false;
 
             ws.onopen = () => {
-                console.log(`Gnani STT WebSocket connected (${wsUrl})`);
+                ws.send(JSON.stringify({ action: "auth", token }));
+                isWsAuthed = true;
+                console.log("Gnani STT WebSocket connected");
             };
 
             ws.onclose = () => {
@@ -709,7 +720,7 @@ export default function VoicePanel({
             const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
             processor.onaudioprocess = (e) => {
-                if (ws.readyState === WebSocket.OPEN) {
+                if (isWsAuthed && ws.readyState === WebSocket.OPEN) {
                     const inputData = e.inputBuffer.getChannelData(0);
 
                     // Real-time acoustic fundamental frequency analysis
@@ -901,12 +912,12 @@ export default function VoicePanel({
                                 style={{
                                     padding: "16px",
                                     borderRadius: "var(--d-radius)",
-                                    border: "1.5px dashed var(--d-primary)",
-                                    background: "#F0FDFA",
+                                    border: "1.5px dashed var(--an-forest, #173F35)",
+                                    background: "var(--an-sage-pale, #E8EFE5)",
                                 }}
                             >
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                                    <label style={{ fontSize: "0.88rem", fontWeight: 700, color: "#0F766E" }}>
+                                    <label style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--an-forest, #173F35)" }}>
                                         Select or Enter Patient for Live Consultation *
                                     </label>
                                     {(selectedPatient || manualPatientName.trim()) && (
@@ -936,9 +947,9 @@ export default function VoicePanel({
                                             flex: 1,
                                             padding: "8px 12px",
                                             borderRadius: "6px",
-                                            border: patientInputTab === "registered" ? "2px solid #0D9488" : "1px solid #CBD5E1",
-                                            background: patientInputTab === "registered" ? "#CCFBF1" : "white",
-                                            color: patientInputTab === "registered" ? "#0F766E" : "var(--d-text)",
+                                            border: patientInputTab === "registered" ? "2px solid var(--an-forest)" : "1px solid var(--an-border-strong)",
+                                            background: patientInputTab === "registered" ? "var(--an-sage-pale)" : "white",
+                                            color: patientInputTab === "registered" ? "var(--an-forest)" : "var(--d-text)",
                                             fontWeight: 700,
                                             fontSize: "0.82rem",
                                             cursor: "pointer",
@@ -957,9 +968,9 @@ export default function VoicePanel({
                                             flex: 1,
                                             padding: "8px 12px",
                                             borderRadius: "6px",
-                                            border: patientInputTab === "manual" ? "2px solid #0D9488" : "1px solid #CBD5E1",
-                                            background: patientInputTab === "manual" ? "#CCFBF1" : "white",
-                                            color: patientInputTab === "manual" ? "#0F766E" : "var(--d-text)",
+                                            border: patientInputTab === "manual" ? "2px solid var(--an-forest)" : "1px solid var(--an-border-strong)",
+                                            background: patientInputTab === "manual" ? "var(--an-sage-pale)" : "white",
+                                            color: patientInputTab === "manual" ? "var(--an-forest)" : "var(--d-text)",
                                             fontWeight: 700,
                                             fontSize: "0.82rem",
                                             cursor: "pointer",
@@ -1013,26 +1024,26 @@ export default function VoicePanel({
                                                         style={{
                                                             padding: "8px 12px",
                                                             borderRadius: "6px",
-                                                            background: selectedPatient?.id === pat.id ? "#CCFBF1" : "white",
-                                                            border: "1px solid #E2E8F0",
+                                                            background: selectedPatient?.id === pat.id ? "var(--an-sage-pale)" : "white",
+                                                            border: "1px solid var(--an-border)",
                                                             cursor: "pointer",
                                                             display: "flex",
                                                             justifyContent: "space-between",
                                                             alignItems: "center",
                                                             transition: "background 0.15s",
                                                         }}
-                                                        onMouseEnter={(e) => (e.currentTarget.style.background = "#E6FFFA")}
-                                                        onMouseLeave={(e) => (e.currentTarget.style.background = selectedPatient?.id === pat.id ? "#CCFBF1" : "white")}
+                                                        onMouseEnter={(e) => (e.currentTarget.style.background = "var(--an-sage-tint)")}
+                                                        onMouseLeave={(e) => (e.currentTarget.style.background = selectedPatient?.id === pat.id ? "var(--an-sage-pale)" : "white")}
                                                     >
                                                         <div>
-                                                            <strong style={{ fontSize: "0.88rem", color: "#0F766E" }}>
+                                                            <strong style={{ fontSize: "0.88rem", color: "var(--an-forest)" }}>
                                                                 👤 {pat.name}
                                                             </strong>
-                                                            <span style={{ fontSize: "0.74rem", color: "#64748B", marginLeft: "8px" }}>
+                                                            <span style={{ fontSize: "0.74rem", color: "var(--an-muted)", marginLeft: "8px" }}>
                                                                 MRN: {pat.id.substring(0, 8)}...
                                                             </span>
                                                         </div>
-                                                        <span style={{ fontSize: "0.75rem", color: "#0D9488", fontWeight: 700 }}>
+                                                        <span style={{ fontSize: "0.75rem", color: "var(--an-forest)", fontWeight: 700 }}>
                                                             Select →
                                                         </span>
                                                     </div>
@@ -1081,7 +1092,7 @@ export default function VoicePanel({
                                                 style={{
                                                     padding: "8px 16px",
                                                     borderRadius: "var(--d-radius-sm)",
-                                                    background: "#0D9488",
+                                                    background: "var(--an-forest)",
                                                     color: "white",
                                                     border: "none",
                                                     fontWeight: 700,
@@ -1092,7 +1103,7 @@ export default function VoicePanel({
                                                 Confirm Patient
                                             </button>
                                         </div>
-                                        <span style={{ fontSize: "0.74rem", color: "#64748B" }}>
+                                        <span style={{ fontSize: "0.74rem", color: "var(--an-muted)" }}>
                                             This patient name will appear in live speech diarization, consultation transcripts, and the generated EMR.
                                         </span>
                                     </div>
@@ -1103,21 +1114,21 @@ export default function VoicePanel({
                                 style={{
                                     padding: "12px 16px",
                                     borderRadius: "var(--d-radius)",
-                                    border: "1px solid #99F6E4",
-                                    background: "#F0FDFA",
+                                    border: "1px solid var(--an-sage)",
+                                    background: "var(--an-sage-pale)",
                                     display: "flex",
                                     justifyContent: "space-between",
                                     alignItems: "center",
                                 }}
                             >
                                 <div>
-                                    <div style={{ fontSize: "0.72rem", color: "#0F766E", fontWeight: 700, textTransform: "uppercase" }}>
+                                    <div style={{ fontSize: "0.72rem", color: "var(--an-forest)", fontWeight: 700, textTransform: "uppercase" }}>
                                         Active Clinical Patient
                                     </div>
-                                    <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "#134E4A", margin: "2px 0" }}>
+                                    <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "var(--an-text-strong)", margin: "2px 0" }}>
                                         👤 {selectedPatient?.name || manualPatientName}
                                     </div>
-                                    <div style={{ fontSize: "0.75rem", color: "#64748B" }}>
+                                    <div style={{ fontSize: "0.75rem", color: "var(--an-muted)" }}>
                                         {selectedPatient
                                             ? `MRN: ${selectedPatient.id} • Registered EMR Account`
                                             : "Walk-in Encounter • Unregistered Patient"}
@@ -1130,9 +1141,9 @@ export default function VoicePanel({
                                         style={{
                                             padding: "6px 12px",
                                             borderRadius: "6px",
-                                            border: "1px solid #0D9488",
+                                            border: "1px solid var(--an-forest)",
                                             background: "white",
-                                            color: "#0F766E",
+                                            color: "var(--an-forest)",
                                             fontSize: "0.8rem",
                                             fontWeight: 700,
                                             cursor: "pointer",
@@ -1203,9 +1214,9 @@ export default function VoicePanel({
                                 style={{
                                     padding: "6px 12px",
                                     borderRadius: "20px",
-                                    border: diarizationMode === "doctor" ? "2px solid #2563EB" : "1px solid var(--d-border)",
-                                    background: diarizationMode === "doctor" ? "#EFF6FF" : "var(--d-surface)",
-                                    color: diarizationMode === "doctor" ? "#1E40AF" : "var(--d-text-muted)",
+                                    border: diarizationMode === "doctor" ? "2px solid var(--an-forest)" : "1px solid var(--d-border)",
+                                    background: diarizationMode === "doctor" ? "var(--an-sage-pale)" : "var(--d-surface)",
+                                    color: diarizationMode === "doctor" ? "var(--an-forest)" : "var(--d-text-muted)",
                                     fontWeight: 600,
                                     fontSize: "0.78rem",
                                     cursor: "pointer",
@@ -1219,9 +1230,9 @@ export default function VoicePanel({
                                 style={{
                                     padding: "6px 12px",
                                     borderRadius: "20px",
-                                    border: diarizationMode === "patient" ? "2px solid #0D9488" : "1px solid var(--d-border)",
-                                    background: diarizationMode === "patient" ? "#F0FDFA" : "var(--d-surface)",
-                                    color: diarizationMode === "patient" ? "#0F766E" : "var(--d-text-muted)",
+                                    border: diarizationMode === "patient" ? "2px solid var(--an-terracotta)" : "1px solid var(--d-border)",
+                                    background: diarizationMode === "patient" ? "var(--an-terracotta-soft)" : "var(--d-surface)",
+                                    color: diarizationMode === "patient" ? "var(--an-terracotta-dark)" : "var(--d-text-muted)",
                                     fontWeight: 600,
                                     fontSize: "0.78rem",
                                     cursor: "pointer",
@@ -1239,8 +1250,8 @@ export default function VoicePanel({
                                 marginTop: "6px",
                                 padding: "4px 10px",
                                 borderRadius: "6px",
-                                background: lastAutoTag.role === "doctor" ? "#EFF6FF" : "#F0FDFA",
-                                border: `1px solid ${lastAutoTag.role === "doctor" ? "#BFDBFE" : "#99F6E4"}`,
+                                background: lastAutoTag.role === "doctor" ? "var(--an-sage-pale)" : "var(--an-terracotta-soft)",
+                                border: `1px solid ${lastAutoTag.role === "doctor" ? "var(--an-sage)" : "rgba(196, 124, 90, 0.4)"}`,
                                 fontSize: "0.76rem",
                                 display: "inline-flex",
                                 alignItems: "center",
@@ -1248,10 +1259,10 @@ export default function VoicePanel({
                             }}
                         >
                             <span>✨ Latest Detected:</span>
-                            <strong style={{ color: lastAutoTag.role === "doctor" ? "#1E40AF" : "#0F766E" }}>
+                            <strong style={{ color: lastAutoTag.role === "doctor" ? "var(--an-forest)" : "var(--an-terracotta-dark)" }}>
                                 {lastAutoTag.role === "doctor" ? "👨‍⚕️" : "👤"} {lastAutoTag.label}
                             </strong>
-                            <span style={{ color: "#64748B" }}>({lastAutoTag.reason})</span>
+                            <span style={{ color: "var(--an-muted)" }}>({lastAutoTag.reason})</span>
                         </div>
                     )}
                 </div>
@@ -1406,8 +1417,8 @@ export default function VoicePanel({
                                             lineHeight: "1.4",
                                             padding: "8px 12px",
                                             borderRadius: "6px",
-                                            background: isUnknown ? "#FFFBEB" : isDoc ? "#EFF6FF" : "#F0FDFA",
-                                            borderLeft: `4px solid ${isUnknown ? "#F59E0B" : isDoc ? "#2563EB" : "#0D9488"}`,
+                                            background: isUnknown ? "var(--an-warning-light)" : isDoc ? "var(--an-sage-pale)" : "var(--an-terracotta-soft)",
+                                            borderLeft: `4px solid ${isUnknown ? "var(--an-warning)" : isDoc ? "var(--an-forest)" : "var(--an-terracotta)"}`,
                                             display: "flex",
                                             justifyContent: "space-between",
                                             alignItems: "flex-start",
@@ -1417,13 +1428,13 @@ export default function VoicePanel({
                                         <div style={{ flex: 1 }}>
                                             <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "3px", flexWrap: "wrap" }}>
                                                 {isUnknown ? (
-                                                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "#FEF3C7", padding: "1px 8px", borderRadius: "4px", border: "1px solid #FDE68A" }}>
-                                                        <strong style={{ color: "#B45309", fontSize: "0.82rem" }}>
+                                                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "var(--an-warning-light)", padding: "1px 8px", borderRadius: "4px", border: "1px solid var(--an-warning-border)" }}>
+                                                        <strong style={{ color: "var(--an-warning)", fontSize: "0.82rem" }}>
                                                             ⚠️ Unknown Speaker
                                                         </strong>
                                                     </span>
                                                 ) : (
-                                                    <strong style={{ color: isDoc ? "#1E40AF" : "#0F766E", fontSize: "0.84rem" }}>
+                                                    <strong style={{ color: isDoc ? "var(--an-forest)" : "var(--an-terracotta-dark)", fontSize: "0.84rem" }}>
                                                         {isDoc ? "👨‍⚕️" : "👤"} {entry.speaker}
                                                     </strong>
                                                 )}
@@ -1452,9 +1463,9 @@ export default function VoicePanel({
                                                             fontSize: "0.72rem",
                                                             padding: "2px 8px",
                                                             borderRadius: "4px",
-                                                            border: "1px solid #BFDBFE",
-                                                            background: "#EFF6FF",
-                                                            color: "#1D4ED8",
+                                                            border: "1px solid var(--an-sage)",
+                                                            background: "var(--an-sage-pale)",
+                                                            color: "var(--an-forest)",
                                                             cursor: "pointer",
                                                             fontWeight: 700,
                                                         }}
@@ -1469,9 +1480,9 @@ export default function VoicePanel({
                                                             fontSize: "0.72rem",
                                                             padding: "2px 8px",
                                                             borderRadius: "4px",
-                                                            border: "1px solid #99F6E4",
-                                                            background: "#F0FDFA",
-                                                            color: "#0F766E",
+                                                            border: "1px solid rgba(196, 124, 90, 0.45)",
+                                                            background: "var(--an-terracotta-soft)",
+                                                            color: "var(--an-terracotta-dark)",
                                                             cursor: "pointer",
                                                             fontWeight: 700,
                                                         }}

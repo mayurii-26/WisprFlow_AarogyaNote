@@ -205,7 +205,7 @@ const EN_DICT: EMRDictionary = {
     stampDraft: "PROVISIONAL MEDICAL DRAFT",
     regLicense: "Reg / License:",
     verification: "Sign-off Verification:",
-    footerNote: "CONFIDENTIAL MEDICAL RECORD — FOR AUTHORIZED CLINICAL USE ONLY\nDiagnoAssist Clinical Encounter Management System",
+    footerNote: "CONFIDENTIAL MEDICAL RECORD — FOR AUTHORIZED CLINICAL USE ONLY\nAarogyaNote Clinical Documentation Management System",
 };
 
 const HI_DICT: EMRDictionary = {
@@ -302,7 +302,7 @@ const HI_DICT: EMRDictionary = {
     stampDraft: "तात्कालिक मसुदा (PROVISIONAL DRAFT)",
     regLicense: "पंजीकरण / लाइसेंस संख्या:",
     verification: "सत्यापन कोड:",
-    footerNote: "गोपनीय क्लिनिकल रिकॉर्ड — केवल अधिकृत चिकित्सा उपयोग हेतु\nडायग्नोअसिस्ट टेलीहेल्थ एवं ईएमआर प्रणाली",
+    footerNote: "गोपनीय क्लिनिकल रिकॉर्ड — केवल अधिकृत चिकित्सा उपयोग हेतु\nआरोग्यनोट (AarogyaNote) क्लिनिकल ईएमआर प्रणाली",
 };
 
 const MR_DICT: EMRDictionary = {
@@ -399,7 +399,7 @@ const MR_DICT: EMRDictionary = {
     stampDraft: "तात्पुरता मसुदा (PROVISIONAL DRAFT)",
     regLicense: "नोंदणी / परवाना क्रमांक:",
     verification: "पडताळणी क्रमांक:",
-    footerNote: "गोपनीय वैद्यकीय रेकॉर्ड — फक्त अधिकृत क्लिनिकल वापरासाठी\nडायग्नोअसिस्ट टेलिहेल्थ व ईएमआर प्रणाली",
+    footerNote: "गोपनीय वैद्यकीय रेकॉर्ड — फक्त अधिकृत क्लिनिकल वापरासाठी\nआरोग्यनोट (AarogyaNote) क्लिनिकल ईएमआर प्रणाली",
 };
 
 export function getEMRDictionary(report: ClinicalReport): EMRDictionary {
@@ -528,7 +528,7 @@ export function generateEMRDocumentHTML(
             (d, idx) => `
             <tr>
                 <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; font-weight: 600;">${idx + 1}. ${d.diagnosis}</td>
-                <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; color: #1E40AF; font-weight: 600;">${d.status || (idx === 0 ? "Working Impression / Primary" : "Differential")}</td>
+                <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; color: #173F35; font-weight: 600;">${d.status || (idx === 0 ? "Working Impression / Primary" : "Differential")}</td>
                 <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB;">${d.confidence || "Moderate"}</td>
                 <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; color: #4B5563;">${d.supporting_evidence || d.reasoning || "—"}</td>
             </tr>
@@ -541,7 +541,7 @@ export function generateEMRDocumentHTML(
         .map(
             (c, idx) => `
             <tr>
-                <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; font-family: monospace; font-size: 9.5pt; font-weight: 700; color: #1E3A8A;">${c.code}</td>
+                <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; font-family: monospace; font-size: 9.5pt; font-weight: 700; color: #173F35;">${c.code}</td>
                 <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; font-weight: 600;">${c.description}</td>
                 <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; color: #4B5563;">${c.supporting_evidence || c.evidence || "—"}</td>
                 <td style="padding: 7px 10px; border-bottom: 1px solid #E5E7EB; font-size: 8.5pt; color: #047857; font-weight: 600;">${c.coding_status || "Provisional"}</td>
@@ -664,7 +664,7 @@ export function generateEMRDocumentHTML(
             padding: 0;
         }
         .header-banner {
-            border-bottom: 2px solid #1E3A8A;
+            border-bottom: 2px solid #173F35;
             padding-bottom: 12px;
             margin-bottom: 14px;
             display: flex;
@@ -674,7 +674,7 @@ export function generateEMRDocumentHTML(
         .clinic-brand {
             font-size: 14pt;
             font-weight: 800;
-            color: #1E3A8A;
+            color: #173F35;
             letter-spacing: -0.3px;
             margin: 0;
         }
@@ -741,10 +741,10 @@ export function generateEMRDocumentHTML(
         .section-heading {
             font-size: 10pt;
             font-weight: 700;
-            color: #1E3A8A;
+            color: #173F35;
             text-transform: uppercase;
             letter-spacing: 0.4px;
-            border-bottom: 1.5px solid #DBEAFE;
+            border-bottom: 1.5px solid #DFE6DC;
             padding-bottom: 3px;
             margin: 0 0 7px 0;
             page-break-after: avoid;
@@ -878,7 +878,7 @@ export function generateEMRDocumentHTML(
     <!-- 1. DOCUMENT HEADER -->
     <div class="header-banner">
         <div>
-            <h1 class="clinic-brand">${report.clinic_name || "DiagnoAssist Telehealth & Hospital Clinical Services"}</h1>
+            <h1 class="clinic-brand">${report.clinic_name || "AarogyaNote Clinical Documentation Services"}</h1>
             <div class="clinic-sub">${dict.clinicSub}</div>
             <div class="doc-title">${report.document_title || dict.defaultDocTitle}</div>
         </div>
@@ -891,7 +891,7 @@ export function generateEMRDocumentHTML(
 
     <!-- TRANSLATION CERTIFICATION BANNER (IF TRANSLATED) -->
     ${report.translation_metadata?.is_translated ? `
-    <div style="background: #EFF6FF; border: 1.5px solid #93C5FD; border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; font-size: 8.5pt; color: #1E40AF; line-height: 1.4;">
+    <div style="background: #E8EFE5; border: 1.5px solid #A8BDA5; border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; font-size: 8.5pt; color: #173F35; line-height: 1.4;">
         <div style="font-weight: 700; text-transform: uppercase; margin-bottom: 3px;">
             🌐 CERTIFIED MULTILINGUAL CLINICAL TRANSLATION (${(report.translation_metadata.language_name || report.translation_metadata.translated_language || report.translation_metadata.target_language || "TRANSLATED").toUpperCase()})
         </div>
@@ -905,7 +905,7 @@ export function generateEMRDocumentHTML(
     <!-- 2 & 3. PATIENT DEMOGRAPHICS & ENCOUNTER INFORMATION -->
     <div class="meta-grid">
         <div class="meta-col">
-            <div style="font-size: 8.2pt; font-weight: 700; text-transform: uppercase; color: #1E3A8A; margin-bottom: 2px;">
+            <div style="font-size: 8.2pt; font-weight: 700; text-transform: uppercase; color: #173F35; margin-bottom: 2px;">
                 ${dict.demographicsTitle}
             </div>
             <div class="meta-row"><span class="meta-lbl">${dict.fullName}</span><span class="meta-val">${effectivePatientName}</span></div>
@@ -914,7 +914,7 @@ export function generateEMRDocumentHTML(
             <div class="meta-row"><span class="meta-lbl">${dict.sessionRoom}</span><span class="meta-val">${report.room_id || "Direct Encounter"}</span></div>
         </div>
         <div class="meta-col">
-            <div style="font-size: 8.2pt; font-weight: 700; text-transform: uppercase; color: #1E3A8A; margin-bottom: 2px;">
+            <div style="font-size: 8.2pt; font-weight: 700; text-transform: uppercase; color: #173F35; margin-bottom: 2px;">
                 ${dict.encounterTitle}
             </div>
             <div class="meta-row"><span class="meta-lbl">${dict.attendingPhysician}</span><span class="meta-val">${effectiveDoctorName}</span></div>
@@ -927,7 +927,7 @@ export function generateEMRDocumentHTML(
     <!-- 4. CHIEF COMPLAINT -->
     <div class="section">
         <div class="section-heading">${dict.secChiefComplaint}</div>
-        <div class="section-content" style="font-weight: 600; color: #1E3A8A; font-size: 9.6pt;">
+        <div class="section-content" style="font-weight: 600; color: #173F35; font-size: 9.6pt;">
             ${report.chief_complaint || report.summary.slice(0, 160) || "Acute clinical consultation requested"}
         </div>
     </div>
@@ -1030,7 +1030,7 @@ export function generateEMRDocumentHTML(
         <div class="section-heading">${dict.secSoap}</div>
         <div class="soap-grid">
             <div class="soap-card">
-                <div class="soap-title" style="background: #EFF6FF; color: #1E40AF;">${dict.soapSubjective}</div>
+                <div class="soap-title" style="background: #E8EFE5; color: #173F35;">${dict.soapSubjective}</div>
                 <div class="soap-body">${report.soap?.subjective || "Patient reports symptoms as documented."}</div>
             </div>
             <div class="soap-card">
@@ -1169,7 +1169,7 @@ export function generateEMRDocumentHTML(
     <div class="signature-block">
         <div>
             <div style="font-size: 8.2pt; color: #6B7280; text-transform: uppercase; font-weight: 700;">${dict.authTitle}</div>
-            <div style="font-size: 11pt; font-weight: 700; color: #1E3A8A; margin-top: 2px;">${effectiveDoctorName}</div>
+            <div style="font-size: 11pt; font-weight: 700; color: #173F35; margin-top: 2px;">${effectiveDoctorName}</div>
             <div style="font-size: 8.2pt; color: #4B5563;">${report.doctor_specialization || "Telehealth Physician / General Medicine"}</div>
             <div style="font-size: 8pt; color: #6B7280;">${dict.regLicense} ${report.doctor_reg_number || "REG-TEL-" + (report.doctor_id || "DOC").slice(0, 8).toUpperCase()}</div>
         </div>
@@ -1311,10 +1311,10 @@ export default function PrintableEMRDocument({
     return (
         <div id="complete-printable-emr" className="complete-emr-document" style={{ background: "#FFFFFF", color: "#111827", padding: "20px 24px", fontFamily: "inherit", fontSize: "0.88rem", lineHeight: 1.45 }}>
             {/* 1. DOCUMENT HEADER */}
-            <div style={{ borderBottom: "2px solid #1E3A8A", paddingBottom: "12px", marginBottom: "14px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <div style={{ borderBottom: "2px solid #173F35", paddingBottom: "12px", marginBottom: "14px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div>
-                    <h1 style={{ fontSize: "1.35rem", fontWeight: 800, color: "#1E3A8A", margin: 0, letterSpacing: "-0.3px" }}>
-                        {report.clinic_name || "DiagnoAssist Telehealth & Hospital Clinical Services"}
+                    <h1 style={{ fontSize: "1.35rem", fontWeight: 800, color: "#173F35", margin: 0, letterSpacing: "-0.3px" }}>
+                        {report.clinic_name || "AarogyaNote Clinical Documentation Services"}
                     </h1>
                     <div style={{ fontSize: "0.78rem", color: "#4B5563", marginTop: "2px", textTransform: "uppercase", letterSpacing: "0.5px" }}>
                         ${dict.clinicSub}
@@ -1336,7 +1336,7 @@ export default function PrintableEMRDocument({
 
             {/* TRANSLATION CERTIFICATION BANNER (IF TRANSLATED) */}
             {report.translation_metadata?.is_translated && (
-                <div style={{ background: "#EFF6FF", border: "1.5px solid #93C5FD", borderRadius: "6px", padding: "10px 14px", marginBottom: "12px", fontSize: "0.82rem", color: "#1E40AF", lineHeight: 1.4 }}>
+                <div style={{ background: "#E8EFE5", border: "1.5px solid #A8BDA5", borderRadius: "6px", padding: "10px 14px", marginBottom: "12px", fontSize: "0.82rem", color: "#173F35", lineHeight: 1.4 }}>
                     <div style={{ fontWeight: 700, textTransform: "uppercase", marginBottom: "3px" }}>
                         🌐 CERTIFIED MULTILINGUAL CLINICAL TRANSLATION ({(report.translation_metadata.language_name || report.translation_metadata.translated_language || report.translation_metadata.target_language || "TRANSLATED").toUpperCase()})
                     </div>
@@ -1350,7 +1350,7 @@ export default function PrintableEMRDocument({
             {/* 2 & 3. PATIENT DEMOGRAPHICS & ENCOUNTER INFORMATION */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", background: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: "6px", padding: "10px 14px", marginBottom: "14px", fontSize: "0.84rem" }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <div style={{ fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase", color: "#1E3A8A", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase", color: "#173F35", marginBottom: "2px" }}>
                         {dict.demographicsTitle}
                     </div>
                     <div style={{ display: "flex" }}><span style={{ width: "130px", fontWeight: 600, color: "#4B5563" }}>{dict.fullName}</span><span style={{ fontWeight: 600, color: "#111827" }}>{effectivePatientName}</span></div>
@@ -1359,7 +1359,7 @@ export default function PrintableEMRDocument({
                     <div style={{ display: "flex" }}><span style={{ width: "130px", fontWeight: 600, color: "#4B5563" }}>{dict.sessionRoom}</span><span style={{ fontWeight: 600, color: "#111827" }}>{report.room_id || "Direct Encounter"}</span></div>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <div style={{ fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase", color: "#1E3A8A", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase", color: "#173F35", marginBottom: "2px" }}>
                         {dict.encounterTitle}
                     </div>
                     <div style={{ display: "flex" }}><span style={{ width: "130px", fontWeight: 600, color: "#4B5563" }}>{dict.attendingPhysician}</span><span style={{ fontWeight: 600, color: "#111827" }}>{effectiveDoctorName}</span></div>
@@ -1371,17 +1371,17 @@ export default function PrintableEMRDocument({
 
             {/* 4. CHIEF COMPLAINT */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secChiefComplaint}
                 </div>
-                <div style={{ fontWeight: 700, color: "#1E3A8A", fontSize: "0.95rem" }}>
+                <div style={{ fontWeight: 700, color: "#173F35", fontSize: "0.95rem" }}>
                     {report.chief_complaint || report.summary.slice(0, 160) || "Acute clinical consultation requested"}
                 </div>
             </div>
 
             {/* 5. HISTORY OF PRESENT ILLNESS (HPI) */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secHpi}
                 </div>
                 <div style={{ textAlign: "justify", lineHeight: 1.5 }}>
@@ -1391,7 +1391,7 @@ export default function PrintableEMRDocument({
 
             {/* 6. PAST MEDICAL, SURGICAL & ALLERGY HISTORY */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secPmh}
                 </div>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -1407,7 +1407,7 @@ export default function PrintableEMRDocument({
 
             {/* 7. REVIEW OF SYSTEMS (ROS) */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secRos}
                 </div>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -1424,7 +1424,7 @@ export default function PrintableEMRDocument({
 
             {/* 8. VITAL SIGNS & OBSERVATIONS */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secVitals}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "6px", marginTop: "6px" }}>
@@ -1441,7 +1441,7 @@ export default function PrintableEMRDocument({
 
             {/* 9. PHYSICAL EXAMINATION */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secPhysicalExam}
                 </div>
                 <div style={{ background: "#F9FAFB", padding: "8px 12px", border: "1px solid #E5E7EB", borderRadius: "4px", fontSize: "0.84rem" }}>
@@ -1451,7 +1451,7 @@ export default function PrintableEMRDocument({
 
             {/* 10. CLINICAL ASSESSMENT & IMPRESSION */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secImpression}
                 </div>
                 <div style={{ fontSize: "0.86rem", fontWeight: 500, lineHeight: 1.5 }}>
@@ -1461,12 +1461,12 @@ export default function PrintableEMRDocument({
 
             {/* 11. SOAP CLINICAL DOCUMENTATION */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secSoap}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                     <div style={{ border: "1px solid #E5E7EB", borderRadius: "6px", overflow: "hidden" }}>
-                        <div style={{ background: "#EFF6FF", color: "#1E40AF", padding: "4px 8px", fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase" }}>${dict.soapSubjective}</div>
+                        <div style={{ background: "#E8EFE5", color: "#173F35", padding: "4px 8px", fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase" }}>${dict.soapSubjective}</div>
                         <div style={{ padding: "8px", fontSize: "0.82rem", lineHeight: 1.4 }}>{report.soap?.subjective}</div>
                     </div>
                     <div style={{ border: "1px solid #E5E7EB", borderRadius: "6px", overflow: "hidden" }}>
@@ -1486,7 +1486,7 @@ export default function PrintableEMRDocument({
 
             {/* 12. EXTRACTED SYMPTOMS */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secSymptoms}
                 </div>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -1517,7 +1517,7 @@ export default function PrintableEMRDocument({
 
             {/* 13. DIFFERENTIAL DIAGNOSES */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secDifferentials}
                 </div>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -1533,7 +1533,7 @@ export default function PrintableEMRDocument({
                         {diffs.map((d, idx) => (
                             <tr key={idx} style={{ borderBottom: "1px solid #E5E7EB" }}>
                                 <td style={{ padding: "6px 8px", fontWeight: 600 }}>{idx + 1}. {d.diagnosis}</td>
-                                <td style={{ padding: "6px 8px", color: "#1E40AF", fontWeight: 600 }}>{d.status || (idx === 0 ? "Working Impression" : "Differential")}</td>
+                                <td style={{ padding: "6px 8px", color: "#173F35", fontWeight: 600 }}>{d.status || (idx === 0 ? "Working Impression" : "Differential")}</td>
                                 <td style={{ padding: "6px 8px" }}>{d.confidence || "Moderate"}</td>
                                 <td style={{ padding: "6px 8px", color: "#4B5563" }}>{d.supporting_evidence || d.reasoning || "—"}</td>
                             </tr>
@@ -1544,7 +1544,7 @@ export default function PrintableEMRDocument({
 
             {/* 14. ICD-10 CLINICAL CODING MAPPING */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secIcd10}
                 </div>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -1559,7 +1559,7 @@ export default function PrintableEMRDocument({
                     <tbody>
                         {(report.icd_10_codes || []).map((c, idx) => (
                             <tr key={idx} style={{ borderBottom: "1px solid #E5E7EB" }}>
-                                <td style={{ padding: "6px 8px", fontFamily: "monospace", fontWeight: 700, color: "#1E3A8A" }}>{c.code}</td>
+                                <td style={{ padding: "6px 8px", fontFamily: "monospace", fontWeight: 700, color: "#173F35" }}>{c.code}</td>
                                 <td style={{ padding: "6px 8px", fontWeight: 600 }}>{c.description}</td>
                                 <td style={{ padding: "6px 8px", color: "#4B5563" }}>{c.supporting_evidence || c.evidence || "—"}</td>
                                 <td style={{ padding: "6px 8px", color: "#047857", fontWeight: 600 }}>{c.coding_status || "Provisional"}</td>
@@ -1571,7 +1571,7 @@ export default function PrintableEMRDocument({
 
             {/* 15. TREATMENT & MANAGEMENT PLAN */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secTreatment}
                 </div>
 
@@ -1632,7 +1632,7 @@ export default function PrintableEMRDocument({
 
             {/* 16. CONSULTATION OUTCOME & CLINICIAN NOTES */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secOutcome}
                 </div>
                 <div style={{ fontSize: "0.84rem" }}>
@@ -1643,7 +1643,7 @@ export default function PrintableEMRDocument({
 
             {/* 17. SOURCE TRANSCRIPT DISCLOSURE */}
             <div style={{ marginBottom: "14px", breakInside: "avoid" }}>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1E3A8A", textTransform: "uppercase", borderBottom: "1.5px solid #DBEAFE", paddingBottom: "3px", marginBottom: "6px" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#173F35", textTransform: "uppercase", borderBottom: "1.5px solid #DFE6DC", paddingBottom: "3px", marginBottom: "6px" }}>
                     {dict.secDisclosure}
                 </div>
                 <div style={{ fontSize: "0.78rem", color: "#4B5563", lineHeight: 1.35, background: "#F3F4F6", padding: "6px 10px", borderRadius: "4px" }}>
@@ -1655,7 +1655,7 @@ export default function PrintableEMRDocument({
             <div style={{ marginTop: "20px", paddingTop: "12px", borderTop: "1.5px solid #E5E7EB", display: "flex", justifyContent: "space-between", alignItems: "flex-end", breakInside: "avoid" }}>
                 <div>
                     <div style={{ fontSize: "0.76rem", color: "#6B7280", textTransform: "uppercase", fontWeight: 700 }}>${dict.authTitle}</div>
-                    <div style={{ fontSize: "1rem", fontWeight: 700, color: "#1E3A8A", marginTop: "2px" }}>{effectiveDoctorName}</div>
+                    <div style={{ fontSize: "1rem", fontWeight: 700, color: "#173F35", marginTop: "2px" }}>{effectiveDoctorName}</div>
                     <div style={{ fontSize: "0.78rem", color: "#4B5563" }}>{report.doctor_specialization || "Telehealth Physician / General Medicine"}</div>
                     <div style={{ fontSize: "0.75rem", color: "#6B7280" }}>${dict.regLicense} {report.doctor_reg_number || "REG-TEL-" + (report.doctor_id || "DOC").slice(0, 8).toUpperCase()}</div>
                 </div>

@@ -2790,9 +2790,15 @@ async def generate_multilingual_chatbot_reply(
         if not sb:
             try:
                 from supabase import create_client
-                u = os.getenv("SUPABASE_URL", "")
-                k = os.getenv("SUPABASE_SERVICE_KEY", "")
-                if u and k:
+                u = os.getenv("SUPABASE_URL", "").strip()
+                k = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+                if (
+                    u.lower().startswith("https://")
+                    and "supabase.co" in u.lower()
+                    and "your-project-id" not in u.lower()
+                    and len(k) > 20
+                    and not k.lower().startswith(("your_", "your-"))
+                ):
                     sb = create_client(u, k)
             except Exception:
                 pass

@@ -8,23 +8,28 @@
 --   4. Creates cleanup functions for stale presence heartbeats.
 -- =============================================================================
 
--- 1. Ensure user_presence RLS and policies
+-- 1. Ensure user_presence RLS and policies (uses safe guarded checks after 0000_base_schema.sql)
 ALTER TABLE IF EXISTS public.user_presence ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    -- Policy: Anyone authenticated can read presence
     IF NOT EXISTS (
         SELECT 1 FROM pg_policies 
         WHERE schemaname = 'public' 
           AND tablename = 'user_presence' 
-          AND policyname = 'Allow authenticated users to read presence'
+          AND policyname IN ('Allow authenticated users to read presence', 'Authenticated users can read doctor presence')
     ) THEN
-        CREATE POLICY "Allow authenticated users to read presence"
+        CREATE POLICY "Authenticated users can read doctor presence"
             ON public.user_presence
             FOR SELECT
             TO authenticated
-            USING (true);
+            USING (
+                auth.uid() = user_id
+                OR EXISTS (
+                    SELECT 1 FROM public.user_profiles up
+                    WHERE up.id = user_presence.user_id AND up.role = 'doctor'
+                )
+            );
     END IF;
 
     -- Policy: Users can insert their own presence
@@ -32,9 +37,9 @@ BEGIN
         SELECT 1 FROM pg_policies 
         WHERE schemaname = 'public' 
           AND tablename = 'user_presence' 
-          AND policyname = 'Allow users to insert own presence'
+          AND policyname IN ('Allow users to insert own presence', 'Users can insert own presence')
     ) THEN
-        CREATE POLICY "Allow users to insert own presence"
+        CREATE POLICY "Users can insert own presence"
             ON public.user_presence
             FOR INSERT
             TO authenticated
@@ -46,9 +51,9 @@ BEGIN
         SELECT 1 FROM pg_policies 
         WHERE schemaname = 'public' 
           AND tablename = 'user_presence' 
-          AND policyname = 'Allow users to update own presence'
+          AND policyname IN ('Allow users to update own presence', 'Users can update own presence')
     ) THEN
-        CREATE POLICY "Allow users to update own presence"
+        CREATE POLICY "Users can update own presence"
             ON public.user_presence
             FOR UPDATE
             TO authenticated
@@ -165,8 +170,13 @@ BEGIN
     END IF;
 END $$;
 
--- 4. Enable Supabase Realtime publication on consultation_requests and video_calls
-ALTER PUBLICATION supabase_realtime ADD TABLE public.user_presence;
+-- 4. Enable Supabase Realtime publication on user_presence, consultation_requests and video_calls
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.user_presence;
+EXCEPTION WHEN OTHERS THEN
+    NULL;
+END $$;
 DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.consultation_requests;

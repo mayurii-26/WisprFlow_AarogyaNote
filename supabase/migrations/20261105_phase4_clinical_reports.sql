@@ -9,7 +9,7 @@
 -- =============================================================================
 
 -- Add columns if not already present
-ALTER TABLE public.patient_details 
+ALTER TABLE public.patient_details
     ADD COLUMN IF NOT EXISTS doctor_id UUID,
     ADD COLUMN IF NOT EXISTS room_id TEXT,
     ADD COLUMN IF NOT EXISTS transcription_id UUID,
@@ -20,60 +20,54 @@ ALTER TABLE public.patient_details ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-    -- Policy: Allow authenticated users to view patient_details where they are the patient or the attending doctor
+    -- Remove unsafe legacy permissive policies if present
+    DROP POLICY IF EXISTS "Allow participants to read patient_details" ON public.patient_details;
+    DROP POLICY IF EXISTS "Allow participants to insert patient_details" ON public.patient_details;
+    DROP POLICY IF EXISTS "Allow doctors to update patient_details" ON public.patient_details;
+
     IF NOT EXISTS (
-        SELECT 1 FROM pg_policies 
-        WHERE schemaname = 'public' 
-          AND tablename = 'patient_details' 
-          AND policyname = 'Allow participants to read patient_details'
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'patient_details'
+          AND policyname = 'Doctors can read own clinical reports'
     ) THEN
-        CREATE POLICY "Allow participants to read patient_details"
-            ON public.patient_details
-            FOR SELECT
-            TO authenticated
-            USING (
-                auth.uid() = patient_id 
-                OR auth.uid() = doctor_id
-                OR EXISTS (
-                    SELECT 1 FROM public.transcriptions t
-                    WHERE t.id = patient_details.transcription_id
-                      AND (t.doctor_id = auth.uid() OR t.patient_id = auth.uid())
-                )
-            );
+        CREATE POLICY "Doctors can read own clinical reports"
+            ON public.patient_details FOR SELECT TO authenticated
+            USING (auth.uid() = doctor_id);
     END IF;
 
-    -- Policy: Allow authenticated doctors and patients to insert clinical records
     IF NOT EXISTS (
-        SELECT 1 FROM pg_policies 
-        WHERE schemaname = 'public' 
-          AND tablename = 'patient_details' 
-          AND policyname = 'Allow participants to insert patient_details'
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'patient_details'
+          AND policyname = 'Patients can read own approved clinical reports'
     ) THEN
-        CREATE POLICY "Allow participants to insert patient_details"
-            ON public.patient_details
-            FOR INSERT
-            TO authenticated
-            WITH CHECK (
-                auth.uid() = patient_id 
-                OR auth.uid() = doctor_id
-            );
+        CREATE POLICY "Patients can read own approved clinical reports"
+            ON public.patient_details FOR SELECT TO authenticated
+            USING (patient_id IS NOT NULL AND auth.uid() = patient_id AND status = 'approved');
     END IF;
 
-    -- Policy: Allow attending doctor to update clinical reports (e.g. edit draft & approve)
     IF NOT EXISTS (
-        SELECT 1 FROM pg_policies 
-        WHERE schemaname = 'public' 
-          AND tablename = 'patient_details' 
-          AND policyname = 'Allow doctors to update patient_details'
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'patient_details'
+          AND policyname = 'Doctors can insert clinical reports'
     ) THEN
-        CREATE POLICY "Allow doctors to update patient_details"
-            ON public.patient_details
-            FOR UPDATE
-            TO authenticated
-            USING (
-                auth.uid() = doctor_id
-                OR auth.uid() = patient_id
-            );
+        CREATE POLICY "Doctors can insert clinical reports"
+            ON public.patient_details FOR INSERT TO authenticated
+            WITH CHECK (public.is_doctor() AND auth.uid() = doctor_id);
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'patient_details'
+          AND policyname = 'Doctors can update own clinical reports'
+    ) THEN
+        CREATE POLICY "Doctors can update own clinical reports"
+            ON public.patient_details FOR UPDATE TO authenticated
+            USING (public.is_doctor() AND auth.uid() = doctor_id)
+            WITH CHECK (public.is_doctor() AND auth.uid() = doctor_id);
     END IF;
 END $$;
 

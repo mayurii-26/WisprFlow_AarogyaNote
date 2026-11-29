@@ -61,7 +61,7 @@ export default function HistoryPage() {
                                         width: '48px',
                                         height: '48px',
                                         borderRadius: '50%',
-                                        background: 'linear-gradient(135deg, var(--d-primary), #14B8A6)',
+                                        background: 'var(--an-forest, #173F35)',
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',

@@ -22,3 +22,8 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+
+# Ignore all environment-specific files
+.env.*
+!.env.example
+!.env.*.example

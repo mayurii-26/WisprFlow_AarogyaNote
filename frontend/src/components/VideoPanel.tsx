@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { getTranscribeWsUrl } from "@/lib/apiConfig";
 import {
     getIceServers,
     verifyRoomAccess,
@@ -12,6 +13,7 @@ import {
     broadcastRoomSignal,
     saveConsultationTranscript,
     generateClinicalReport,
+    getAccessToken,
     type RoomSignal,
     type ClinicalReport,
 } from "@/lib/consultationService";
@@ -73,8 +75,8 @@ function createDevSimulationStream(displayName: string, role: string): MediaStre
     const draw = () => {
         frame++;
         const grad = ctx.createLinearGradient(0, 0, 640, 480);
-        grad.addColorStop(0, role === "doctor" ? "#1E3A8A" : "#065F46");
-        grad.addColorStop(1, role === "doctor" ? "#3B82F6" : "#0D9488");
+        grad.addColorStop(0, role === "doctor" ? "#173F35" : "#287A57");
+        grad.addColorStop(1, role === "doctor" ? "#287A57" : "#A8BDA5");
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 640, 480);
 
@@ -444,14 +446,25 @@ export default function VideoPanel({
         stopGnaniTranscription();
 
         try {
-            const wsUrl = `ws://localhost:8000/ws/transcribe?lang=${lang}`;
+            const wsUrl = getTranscribeWsUrl(lang);
             const ws = new WebSocket(wsUrl);
             gnaniWsRef.current = ws;
+            let isWsAuthed = false;
 
-            ws.onopen = () => {
-                console.log(`[Gnani STT] Connected to backend proxy (${wsUrl})`);
-                setIsSttActive(true);
-                setSttStatusText(`Listening (${lang})`);
+            ws.onopen = async () => {
+                const token = await getAccessToken();
+                if (!token) {
+                    setSttStatusText("Auth required");
+                    ws.close(1008, "Authentication required");
+                    return;
+                }
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ action: "auth", token }));
+                    isWsAuthed = true;
+                    console.log("[Gnani STT] Connected to backend proxy");
+                    setIsSttActive(true);
+                    setSttStatusText(`Listening (${lang})`);
+                }
             };
 
             ws.onmessage = (event) => {
@@ -594,7 +607,7 @@ export default function VideoPanel({
                 if (audioCtx.state === "suspended") {
                     audioCtx.resume().catch(() => {});
                 }
-                if (ws.readyState === WebSocket.OPEN) {
+                if (isWsAuthed && ws.readyState === WebSocket.OPEN) {
                     const input = e.inputBuffer.getChannelData(0);
                     const pcmBuffer = downsampleTo16k(input, inputSampleRate);
                     ws.send(pcmBuffer);
@@ -1499,10 +1512,10 @@ export default function VideoPanel({
                         margin: "0 auto 20px",
                         padding: "10px 14px",
                         borderRadius: "var(--d-radius-sm)",
-                        background: saveStatus === "saved" ? "#F0FDF4" : "#F8FAFC",
-                        border: `1px solid ${saveStatus === "saved" ? "#BBF7D0" : "var(--d-border)"}`,
+                        background: saveStatus === "saved" ? "var(--an-success-light)" : "var(--an-ivory-soft)",
+                        border: `1px solid ${saveStatus === "saved" ? "var(--an-success-border)" : "var(--an-border)"}`,
                         fontSize: "0.85rem",
-                        color: saveStatus === "saved" ? "#166534" : "var(--d-text-muted)",
+                        color: saveStatus === "saved" ? "var(--an-success)" : "var(--an-muted)",
                     }}
                 >
                     {saveStatus === "saved"
@@ -1531,7 +1544,7 @@ export default function VideoPanel({
                         </div>
                         {dialogueTranscripts.map((entry) => (
                             <div key={entry.id} style={{ marginBottom: "6px", fontSize: "0.86rem", lineHeight: "1.4" }}>
-                                <strong style={{ color: entry.role === "doctor" ? "#2563EB" : "#0D9488" }}>
+                                <strong style={{ color: entry.role === "doctor" ? "var(--an-forest, #173F35)" : "var(--an-terracotta-dark, #A66243)" }}>
                                     {entry.speaker}:
                                 </strong>{" "}
                                 <span>{entry.text}</span>
@@ -1541,7 +1554,7 @@ export default function VideoPanel({
                 )}
 
                 {reportGenError && (
-                    <div style={{ color: "#DC2626", fontSize: "0.85rem", marginBottom: "12px" }}>
+                    <div style={{ color: "var(--an-error)", fontSize: "0.85rem", marginBottom: "12px" }}>
                         ⚠️ {reportGenError}
                     </div>
                 )}
@@ -1555,12 +1568,12 @@ export default function VideoPanel({
                                 padding: "10px 24px",
                                 borderRadius: "var(--d-radius-sm)",
                                 border: "none",
-                                background: isGeneratingReport ? "#9CA3AF" : "#2563EB",
+                                background: isGeneratingReport ? "var(--an-muted)" : "var(--an-forest, #173F35)",
                                 color: "#FFF",
                                 fontWeight: 700,
                                 cursor: isGeneratingReport ? "not-allowed" : "pointer",
                                 fontSize: "0.9rem",
-                                boxShadow: "0 2px 4px rgba(37,99,235,0.2)",
+                                boxShadow: "var(--an-shadow-sm)",
                             }}
                         >
                             {isGeneratingReport ? "Analyzing Consultation..." : "⚡ Generate AI Clinical Report"}
@@ -1576,7 +1589,7 @@ export default function VideoPanel({
                             padding: "10px 24px",
                             borderRadius: "var(--d-radius-sm)",
                             border: "1px solid var(--d-border)",
-                            background: "var(--d-surface-alt, #F8FAFC)",
+                            background: "var(--an-ivory-soft, #FAF7F1)",
                             color: "var(--d-text)",
                             fontWeight: 600,
                             cursor: "pointer",
@@ -1651,9 +1664,9 @@ export default function VideoPanel({
                             fontSize: "0.75rem",
                             padding: "3px 8px",
                             borderRadius: "12px",
-                            background: isSttActive ? "#EFF6FF" : "#F3F4F6",
-                            color: isSttActive ? "#1D4ED8" : "#6B7280",
-                            border: `1px solid ${isSttActive ? "#BFDBFE" : "#E5E7EB"}`,
+                            background: isSttActive ? "var(--an-sage-pale)" : "var(--an-ivory-soft)",
+                            color: isSttActive ? "var(--an-forest)" : "var(--an-muted)",
+                            border: `1px solid ${isSttActive ? "var(--an-sage)" : "var(--an-border)"}`,
                             fontWeight: 600,
                             display: "inline-flex",
                             alignItems: "center",
@@ -1665,7 +1678,7 @@ export default function VideoPanel({
                                 width: "6px",
                                 height: "6px",
                                 borderRadius: "50%",
-                                background: isSttActive ? "#2563EB" : "#9CA3AF",
+                                background: isSttActive ? "var(--an-forest)" : "var(--an-muted)",
                             }}
                         />
                         {sttStatusText}
@@ -1783,9 +1796,9 @@ export default function VideoPanel({
                             flexDirection: "column",
                             alignItems: "center",
                             justifyContent: "center",
-                            background: "#0F172A",
+                            background: "#132822",
                             textAlign: "center",
-                            color: "#94A3B8",
+                            color: "#C9D4C5",
                             padding: "20px",
                             zIndex: 1,
                         }}
@@ -1970,11 +1983,11 @@ export default function VideoPanel({
                                             background: "rgba(255, 255, 255, 0.06)",
                                             padding: "8px 10px",
                                             borderRadius: "6px",
-                                            borderLeft: `3px solid ${entry.role === "doctor" ? "#3B82F6" : "#14B8A6"}`,
+                                            borderLeft: `3px solid ${entry.role === "doctor" ? "var(--an-sage, #A8BDA5)" : "var(--an-terracotta, #C47C5A)"}`,
                                         }}
                                     >
                                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", marginBottom: "3px" }}>
-                                            <strong style={{ color: entry.role === "doctor" ? "#60A5FA" : "#2DD4BF" }}>
+                                            <strong style={{ color: entry.role === "doctor" ? "#E8EFE5" : "#F4D8CA" }}>
                                                 {entry.speaker}
                                             </strong>
                                             <span style={{ color: "#64748B" }}>{entry.time}</span>
@@ -2080,7 +2093,7 @@ export default function VideoPanel({
                             height: "40px",
                             borderRadius: "50%",
                             border: "none",
-                            background: showClosedCaptions ? "#2563EB" : "rgba(255,255,255,0.15)",
+                            background: showClosedCaptions ? "var(--an-forest, #173F35)" : "rgba(255,255,255,0.15)",
                             color: "#FFF",
                             fontWeight: 700,
                             fontSize: "0.78rem",
@@ -2100,7 +2113,7 @@ export default function VideoPanel({
                             height: "40px",
                             borderRadius: "50%",
                             border: "none",
-                            background: showTranscriptDrawer ? "#0D9488" : "rgba(255,255,255,0.15)",
+                            background: showTranscriptDrawer ? "var(--an-terracotta, #C47C5A)" : "rgba(255,255,255,0.15)",
                             color: "#FFF",
                             display: "flex",
                             alignItems: "center",
@@ -2117,8 +2130,8 @@ export default function VideoPanel({
                                     position: "absolute",
                                     top: "-2px",
                                     right: "-2px",
-                                    background: "#38BDF8",
-                                    color: "#0F172A",
+                                    background: "var(--an-sage-pale, #E8EFE5)",
+                                    color: "var(--an-forest, #173F35)",
                                     borderRadius: "10px",
                                     fontSize: "0.65rem",
                                     fontWeight: 700,

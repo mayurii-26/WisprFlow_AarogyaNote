@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
+import { mapSupabaseAuthError } from "@/lib/authErrors";
+import AuthBrandPanel from "@/components/AuthBrandPanel";
 
 type Role = "doctor" | "patient";
 
@@ -10,23 +12,71 @@ export default function RoleSelectPage() {
     const router = useRouter();
     const [role, setRole] = useState<Role>("doctor");
     const [loading, setLoading] = useState(false);
+    const [checkingUser, setCheckingUser] = useState(true);
     const [error, setError] = useState("");
 
+    useEffect(() => {
+        const supabase = createClient();
+        supabase.auth.getUser().then(({ data: { user } }) => {
+            if (!user) {
+                router.replace("/login");
+                return;
+            }
+            const existingRole = user.user_metadata?.role as Role | undefined;
+            if (existingRole === "doctor" || existingRole === "patient") {
+                router.replace(existingRole === "doctor" ? "/doctor/dashboard" : "/patient/dashboard");
+                return;
+            }
+            setCheckingUser(false);
+        });
+    }, [router]);
+
     async function handleConfirm() {
+        if (loading || checkingUser) return;
         setLoading(true);
         setError("");
         try {
             const supabase = createClient();
-            const { error: updateError } = await supabase.auth.updateUser({
+            const { data: updateData, error: updateError } = await supabase.auth.updateUser({
                 data: { role },
             });
             if (updateError) {
-                setError(updateError.message);
-            } else {
-                const destination = role === "doctor" ? "/doctor/dashboard" : "/patient/dashboard";
-                router.push(destination);
-                router.refresh();
+                setError(mapSupabaseAuthError(updateError, "login").message);
+                return;
             }
+
+            const activeUser = updateData?.user || (await supabase.auth.getUser()).data.user;
+            if (activeUser) {
+                const displayName =
+                    activeUser.user_metadata?.full_name ||
+                    activeUser.user_metadata?.name ||
+                    activeUser.email?.split("@")[0] ||
+                    "User";
+                await supabase
+                    .from("user_profiles")
+                    .upsert(
+                        { id: activeUser.id, name: displayName, role },
+                        { onConflict: "id" }
+                    );
+                if (role === "patient") {
+                    await supabase
+                        .from("patients")
+                        .upsert(
+                            {
+                                id: activeUser.id,
+                                user_profile_id: activeUser.id,
+                                full_name: displayName,
+                                email: activeUser.email ?? null,
+                                is_walkin: false,
+                            },
+                            { onConflict: "id", ignoreDuplicates: true }
+                        );
+                }
+            }
+
+            const destination = role === "doctor" ? "/doctor/dashboard" : "/patient/dashboard";
+            router.push(destination);
+            router.refresh();
         } catch {
             setError("Something went wrong. Please try again.");
         } finally {
@@ -36,102 +86,73 @@ export default function RoleSelectPage() {
 
     return (
         <div className="auth-page">
-            {/* Left branding */}
-            <div className="auth-branding">
-                <div className="auth-branding-bg">
-                    <div className="auth-bg-circle auth-bg-circle-1" />
-                    <div className="auth-bg-circle auth-bg-circle-2" />
-                </div>
-                <div className="auth-branding-content">
-                    <div className="auth-brand-logo">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                            strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-                        </svg>
-                    </div>
-                    <h1>Cavista</h1>
-                    <p>Smart EMR &amp; Diagnostic Assistant</p>
-                </div>
-            </div>
+            <AuthBrandPanel />
 
-            {/* Right: role picker */}
-            <div className="auth-form-panel">
-                <div className="auth-form-container">
+            <main className="auth-form-panel">
+                <div className="auth-form-card">
                     <div className="auth-form-header">
+                        <span className="auth-form-kicker">Workspace Setup</span>
                         <h2>Choose your role</h2>
-                        <p>Select how you will use Cavista. This cannot be changed later.</p>
+                        <p>Select how you will use AarogyaNote. This determines your dashboard experience.</p>
                     </div>
 
-                    {/* Role cards */}
-                    <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 28 }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "24px" }}>
                         {(["doctor", "patient"] as Role[]).map((r) => (
                             <button
                                 key={r}
                                 type="button"
                                 onClick={() => setRole(r)}
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 16,
-                                    padding: "18px 20px",
-                                    border: `2px solid ${role === r ? "var(--d-primary)" : "#CBD5E1"}`,
-                                    borderRadius: "var(--d-radius)",
-                                    background: role === r ? "var(--d-primary-light)" : "#F8FAFC",
-                                    cursor: "pointer",
-                                    textAlign: "left",
-                                    transition: "all 0.2s ease",
-                                    width: "100%",
-                                }}
+                                className={`auth-role-card${role === r ? " active" : ""}`}
+                                style={{ padding: "16px 18px", gap: "14px" }}
                             >
-                                <div style={{
-                                    width: 44, height: 44, borderRadius: 10, flexShrink: 0,
-                                    background: role === r ? "var(--d-primary)" : "#E2E8F0",
-                                    display: "flex", alignItems: "center", justifyContent: "center",
-                                    color: role === r ? "#fff" : "var(--d-text-muted)",
-                                    transition: "all 0.2s ease",
-                                }}>
+                                <div className="auth-role-icon" style={{ width: "42px", height: "42px" }} aria-hidden="true">
                                     {r === "doctor" ? (
-                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                                             <polyline points="14 2 14 8 20 8" />
                                             <line x1="12" y1="18" x2="12" y2="12" />
                                             <line x1="9" y1="15" x2="15" y2="15" />
                                         </svg>
                                     ) : (
-                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
                                             <circle cx="12" cy="7" r="4" />
                                         </svg>
                                     )}
                                 </div>
-                                <div>
-                                    <div style={{ fontWeight: 700, color: "var(--d-text)", fontSize: "0.95rem", textTransform: "capitalize" }}>{r}</div>
-                                    <div style={{ fontSize: "0.78rem", color: "var(--d-text-muted)", marginTop: 2 }}>
-                                        {r === "doctor" ? "Physician, specialist, or healthcare provider" : "Patient seeking care or reviewing records"}
+                                <div style={{ flex: 1 }}>
+                                    <div className="auth-role-title" style={{ fontSize: "0.95rem", textTransform: "capitalize" }}>{r}</div>
+                                    <div className="auth-role-sub" style={{ fontSize: "0.8rem" }}>
+                                        {r === "doctor"
+                                            ? "Physician, specialist, or primary health officer"
+                                            : "Patient requesting consultations or viewing records"}
                                     </div>
                                 </div>
                                 {role === r && (
-                                    <div style={{ marginLeft: "auto", color: "var(--d-primary)" }}>
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                            <polyline points="20 6 9 17 4 12" />
-                                        </svg>
-                                    </div>
+                                    <span style={{ color: "var(--an-forest)", fontWeight: 700, fontSize: "0.9rem" }} aria-hidden="true">
+                                        ✓
+                                    </span>
                                 )}
                             </button>
                         ))}
                     </div>
 
                     <button
+                        type="button"
                         className="auth-submit-btn"
                         onClick={handleConfirm}
-                        disabled={loading}
+                        disabled={loading || checkingUser}
                     >
-                        {loading ? <span className="auth-spinner" /> : `Continue as ${role === "doctor" ? "Doctor" : "Patient"}`}
+                        {checkingUser || loading ? (
+                            <span className="auth-spinner" />
+                        ) : (
+                            `Continue as ${role === "doctor" ? "Doctor" : "Patient"}`
+                        )}
                     </button>
 
                     {error && <div className="auth-message error">{error}</div>}
                 </div>
-            </div>
+            </main>
         </div>
     );
 }

@@ -5,10 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import VideoPanel, { type DialogueEntry } from "@/components/VideoPanel";
 import VoicePanel from "@/components/VoicePanel";
-import MultilingualChatbot from "@/components/MultilingualChatbot";
 import { useGnaniVoice } from "@/hooks/useGnaniVoice";
 import {
-    getRegisteredDoctors,
+    fetchRegisteredDoctorsResult,
     getPatientActiveRequest,
     createConsultationRequest,
     cancelConsultationRequest,
@@ -17,7 +16,6 @@ import {
     SUPPORTED_MULTILINGUAL_LANGUAGES,
     type DoctorProfile,
     type ConsultationRequest,
-    type RequestStatus,
 } from "@/lib/consultationService";
 
 function PatientConsultationContent() {
@@ -27,19 +25,18 @@ function PatientConsultationContent() {
     const { user } = useAuth();
     const [doctors, setDoctors] = useState<DoctorProfile[]>([]);
     const [loadingDoctors, setLoadingDoctors] = useState(true);
+    const [doctorsError, setDoctorsError] = useState<string | null>(null);
     const [activeRequest, setActiveRequest] = useState<ConsultationRequest | null>(null);
     const [inCallRoomId, setInCallRoomId] = useState<string | null>(queryRoomId || null);
     const [synchronizedDialogue, setSynchronizedDialogue] = useState<DialogueEntry[]>([]);
     const [statusMessage, setStatusMessage] = useState<{ type: "success" | "info" | "error"; text: string } | null>(null);
 
-    // Modal state for creating a new request
     const [selectedDoctor, setSelectedDoctor] = useState<DoctorProfile | null>(null);
     const [reason, setReason] = useState("");
     const [urgency, setUrgency] = useState<"routine" | "urgent">("routine");
     const [submitting, setSubmitting] = useState(false);
     const [cancelling, setCancelling] = useState(false);
 
-    // Multilingual Voice Input for Symptoms (Gnani Prisma STT)
     const [intakeLang, setIntakeLang] = useState("hi-IN");
     const {
         isListening: isIntakeListening,
@@ -55,7 +52,6 @@ function PatientConsultationContent() {
             setReason((prev) => {
                 if (!prev) return trimmed;
                 const prevTrimmed = prev.trim();
-                // Prevent duplicate insertion
                 if (prevTrimmed === trimmed || prevTrimmed.endsWith(trimmed)) {
                     return prevTrimmed;
                 }
@@ -66,19 +62,25 @@ function PatientConsultationContent() {
 
     const patientName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Patient";
 
-    // 1. Fetch online & registered doctors
     const refreshDoctors = useCallback(async () => {
+        if (!user?.id) {
+            setLoadingDoctors(false);
+            return;
+        }
+        setLoadingDoctors(true);
+        setDoctorsError(null);
         try {
-            const list = await getRegisteredDoctors();
+            const { doctors: list, error } = await fetchRegisteredDoctorsResult();
             setDoctors(list);
+            setDoctorsError(error);
         } catch (err) {
-            console.error("Failed to fetch doctors:", err);
+            const msg = err instanceof Error ? err.message : "Unable to load doctor profiles.";
+            setDoctorsError(msg);
         } finally {
             setLoadingDoctors(false);
         }
-    }, []);
+    }, [user?.id]);
 
-    // 2. Fetch any existing active request on mount
     const checkActiveRequest = useCallback(async () => {
         if (!user?.id) return;
         try {
@@ -90,11 +92,11 @@ function PatientConsultationContent() {
     }, [user?.id]);
 
     useEffect(() => {
+        if (!user?.id) return;
         refreshDoctors();
         checkActiveRequest();
-    }, [refreshDoctors, checkActiveRequest]);
+    }, [user?.id, refreshDoctors, checkActiveRequest]);
 
-    // 3. Realtime: Subscribe to doctor responses (Accepted / Rejected)
     useEffect(() => {
         if (!user?.id) return;
 
@@ -125,7 +127,6 @@ function PatientConsultationContent() {
             }
         });
 
-        // 4. Realtime: Subscribe to doctor presence updates (online / offline)
         const unsubscribePresence = subscribeToPresenceUpdates((presence) => {
             console.log("Realtime doctor presence update:", presence);
             setDoctors((prev) =>
@@ -143,7 +144,6 @@ function PatientConsultationContent() {
         };
     }, [user?.id]);
 
-    // Handle sending a consultation request
     const handleSendRequest = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedDoctor || !user?.id) return;
@@ -183,7 +183,6 @@ function PatientConsultationContent() {
         }
     };
 
-    // Handle cancelling a pending request
     const handleCancelRequest = async () => {
         if (!activeRequest || !user?.id) return;
         setCancelling(true);
@@ -204,115 +203,51 @@ function PatientConsultationContent() {
     return (
         <div style={{ paddingBottom: "40px" }}>
             {/* Header */}
-            <div className="page-header" style={{ marginBottom: "24px" }}>
+            <div className="an-page-header" style={{ marginBottom: "22px" }}>
                 <div>
-                    <h1 style={{ fontSize: "1.75rem", fontWeight: 700, margin: 0 }}>Doctor Directory &amp; Live Consultation</h1>
-                    <p style={{ color: "var(--d-text-muted)", marginTop: "4px" }}>
-                        Browse verified physicians and request real-time clinical consultations
-                    </p>
+                    <div className="an-eyebrow">Patient Care Intake</div>
+                    <h1>Doctor Directory &amp; Live Consultation</h1>
+                    <p>Browse verified physicians and request real-time clinical consultations</p>
                 </div>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <span
-                        style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "6px",
-                            padding: "6px 12px",
-                            borderRadius: "20px",
-                            fontSize: "0.82rem",
-                            fontWeight: 600,
-                            background: onlineDoctorsCount > 0 ? "#ECFDF5" : "#F3F4F6",
-                            color: onlineDoctorsCount > 0 ? "#059669" : "#6B7280",
-                            border: `1px solid ${onlineDoctorsCount > 0 ? "#A7F3D0" : "#E5E7EB"}`,
-                        }}
-                    >
+                <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                    <span className={`an-pill ${onlineDoctorsCount > 0 ? "green" : "slate"}`}>
                         <span
                             style={{
-                                width: "8px",
-                                height: "8px",
+                                width: "7px",
+                                height: "7px",
                                 borderRadius: "50%",
-                                background: onlineDoctorsCount > 0 ? "#10B981" : "#9CA3AF",
+                                background: onlineDoctorsCount > 0 ? "var(--an-success)" : "var(--an-muted)",
                             }}
                         />
                         {onlineDoctorsCount} {onlineDoctorsCount === 1 ? "Doctor" : "Doctors"} Available Now
                     </span>
-                    <button
-                        onClick={refreshDoctors}
-                        style={{
-                            padding: "6px 14px",
-                            borderRadius: "var(--d-radius-sm)",
-                            border: "1px solid var(--d-border)",
-                            background: "var(--d-surface)",
-                            cursor: "pointer",
-                            fontSize: "0.85rem",
-                            fontWeight: 500,
-                        }}
-                    >
+                    <button type="button" onClick={refreshDoctors} className="an-btn-secondary">
                         Refresh Directory
                     </button>
                 </div>
             </div>
 
-            {/* Notification alert banner */}
             {statusMessage && (
-                <div
-                    style={{
-                        padding: "14px 18px",
-                        borderRadius: "var(--d-radius)",
-                        marginBottom: "20px",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        background:
-                            statusMessage.type === "success"
-                                ? "#ECFDF5"
-                                : statusMessage.type === "error"
-                                ? "#FEF2F2"
-                                : "#EFF6FF",
-                        border: `1px solid ${
-                            statusMessage.type === "success"
-                                ? "#A7F3D0"
-                                : statusMessage.type === "error"
-                                ? "#FCA5A5"
-                                : "#BFDBFE"
-                        }`,
-                        color:
-                            statusMessage.type === "success"
-                                ? "#065F46"
-                                : statusMessage.type === "error"
-                                ? "#991B1B"
-                                : "#1E40AF",
-                    }}
-                >
+                <div className={`an-alert ${statusMessage.type}`}>
                     <span>{statusMessage.text}</span>
                     <button
+                        type="button"
                         onClick={() => setStatusMessage(null)}
-                        style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.1rem" }}
+                        style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.1rem", color: "inherit" }}
                     >
                         ×
                     </button>
                 </div>
             )}
 
-            {/* Live Video Consultation Viewport when in call */}
+            {/* Live Video Consultation Viewport */}
             {inCallRoomId && (
                 <div style={{ marginBottom: "28px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                        <h2 style={{ margin: 0, fontSize: "1.25rem", fontWeight: 700, color: "var(--d-text)" }}>
+                        <h2 style={{ margin: 0, fontSize: "1.22rem", fontWeight: 700, color: "var(--an-forest)" }}>
                             Active Video Consultation
                         </h2>
-                        <button
-                            onClick={() => setInCallRoomId(null)}
-                            style={{
-                                padding: "6px 14px",
-                                borderRadius: "var(--d-radius-sm)",
-                                border: "1px solid var(--d-border)",
-                                background: "var(--d-surface)",
-                                cursor: "pointer",
-                                fontSize: "0.82rem",
-                                fontWeight: 600,
-                            }}
-                        >
+                        <button type="button" onClick={() => setInCallRoomId(null)} className="an-btn-secondary">
                             Minimize Video
                         </button>
                     </div>
@@ -338,74 +273,66 @@ function PatientConsultationContent() {
                 </div>
             )}
 
-            {/* Active Request Status Section */}
+            {/* Active Request Status Card */}
             {activeRequest && !inCallRoomId && (
                 <div
                     className="card"
                     style={{
-                        marginBottom: "28px",
-                        borderLeft: `5px solid ${
+                        marginBottom: "26px",
+                        borderLeft: `4px solid ${
                             activeRequest.status === "accepted"
-                                ? "#10B981"
+                                ? "var(--an-success)"
                                 : activeRequest.status === "rejected"
-                                ? "#EF4444"
-                                : "#F59E0B"
+                                ? "var(--an-error)"
+                                : "var(--an-warning)"
                         }`,
                         background:
                             activeRequest.status === "accepted"
-                                ? "linear-gradient(to right, #F0FDF4, #FFFFFF)"
+                                ? "var(--an-success-light)"
                                 : activeRequest.status === "rejected"
-                                ? "linear-gradient(to right, #FEF2F2, #FFFFFF)"
-                                : "linear-gradient(to right, #FFFBEB, #FFFFFF)",
+                                ? "var(--an-error-light)"
+                                : "var(--an-warning-light)",
                     }}
                 >
                     <div style={{ padding: "20px" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
                             <div>
-                                <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
-                                    <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px", flexWrap: "wrap" }}>
+                                    <h3 style={{ margin: 0, fontSize: "1.12rem", fontWeight: 700, color: "var(--an-text-strong)" }}>
                                         {activeRequest.status === "pending" && "Waiting for Doctor Acceptance..."}
                                         {activeRequest.status === "accepted" && "Consultation Request Accepted!"}
                                         {activeRequest.status === "rejected" && "Consultation Request Declined"}
                                     </h3>
                                     <span
-                                        className={`status-badge ${
+                                        className={`an-pill ${
                                             activeRequest.status === "accepted"
-                                                ? "completed"
+                                                ? "green"
                                                 : activeRequest.status === "rejected"
-                                                ? "reviewed"
-                                                : "processing"
+                                                ? "red"
+                                                : "amber"
                                         }`}
                                     >
                                         {activeRequest.status.toUpperCase()}
                                     </span>
                                 </div>
-                                <p style={{ margin: "4px 0", color: "var(--d-text)", fontSize: "0.92rem" }}>
+                                <p style={{ margin: "4px 0", color: "var(--an-text)", fontSize: "0.9rem" }}>
                                     <strong>Physician:</strong> {activeRequest.doctor_name || "Assigned Doctor"}
                                 </p>
-                                <p style={{ margin: "4px 0", color: "var(--d-text)", fontSize: "0.92rem" }}>
+                                <p style={{ margin: "4px 0", color: "var(--an-text)", fontSize: "0.9rem" }}>
                                     <strong>Reason:</strong> {activeRequest.reason}
                                 </p>
-                                <p style={{ margin: "4px 0", color: "var(--d-text-muted)", fontSize: "0.82rem" }}>
+                                <p style={{ margin: "4px 0", color: "var(--an-muted)", fontSize: "0.8rem" }}>
                                     Session Reference ID: <code>{activeRequest.room_id}</code>
                                 </p>
                             </div>
 
-                            <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                            <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
                                 {activeRequest.status === "pending" && (
                                     <button
+                                        type="button"
                                         onClick={handleCancelRequest}
                                         disabled={cancelling}
-                                        style={{
-                                            padding: "8px 16px",
-                                            borderRadius: "var(--d-radius-sm)",
-                                            border: "1px solid #DC2626",
-                                            background: "#FFF",
-                                            color: "#DC2626",
-                                            fontWeight: 600,
-                                            fontSize: "0.85rem",
-                                            cursor: "pointer",
-                                        }}
+                                        className="an-btn-danger"
                                     >
                                         {cancelling ? "Cancelling..." : "Cancel Request"}
                                     </button>
@@ -414,30 +341,17 @@ function PatientConsultationContent() {
                                 {activeRequest.status === "accepted" && (
                                     <div style={{ display: "flex", gap: "8px" }}>
                                         <button
+                                            type="button"
                                             onClick={() => setInCallRoomId(activeRequest.room_id)}
-                                            style={{
-                                                padding: "8px 18px",
-                                                borderRadius: "var(--d-radius-sm)",
-                                                background: "#10B981",
-                                                color: "#FFF",
-                                                fontWeight: 600,
-                                                fontSize: "0.88rem",
-                                                cursor: "pointer",
-                                                border: "none",
-                                            }}
+                                            className="an-btn-primary"
+                                            style={{ background: "var(--an-success)" }}
                                         >
                                             Join Video Consultation
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={() => setActiveRequest(null)}
-                                            style={{
-                                                padding: "8px 12px",
-                                                borderRadius: "var(--d-radius-sm)",
-                                                border: "1px solid var(--d-border)",
-                                                background: "#FFF",
-                                                cursor: "pointer",
-                                                fontSize: "0.85rem",
-                                            }}
+                                            className="an-btn-secondary"
                                         >
                                             Dismiss
                                         </button>
@@ -446,16 +360,9 @@ function PatientConsultationContent() {
 
                                 {activeRequest.status === "rejected" && (
                                     <button
+                                        type="button"
                                         onClick={() => setActiveRequest(null)}
-                                        style={{
-                                            padding: "8px 16px",
-                                            borderRadius: "var(--d-radius-sm)",
-                                            border: "1px solid var(--d-border)",
-                                            background: "var(--d-surface)",
-                                            cursor: "pointer",
-                                            fontSize: "0.85rem",
-                                            fontWeight: 600,
-                                        }}
+                                        className="an-btn-secondary"
                                     >
                                         Select Another Doctor
                                     </button>
@@ -466,22 +373,37 @@ function PatientConsultationContent() {
                 </div>
             )}
 
-            {/* Doctors Grid */}
+            {/* Available Registered Physicians */}
             <div style={{ marginBottom: "16px" }}>
-                <h2 style={{ fontSize: "1.2rem", fontWeight: 700, margin: "0 0 16px 0", color: "var(--d-text)" }}>
+                <h2 style={{ fontSize: "1.18rem", fontWeight: 700, margin: "0 0 14px 0", color: "var(--an-forest)" }}>
                     Available Registered Physicians
                 </h2>
 
                 {loadingDoctors ? (
-                    <div style={{ padding: "40px", textAlign: "center", color: "var(--d-text-muted)" }}>
+                    <div style={{ padding: "40px", textAlign: "center", color: "var(--an-muted)" }}>
                         Loading doctor availability...
                     </div>
+                ) : doctorsError ? (
+                    <div className="an-alert error" style={{ padding: "18px 20px" }}>
+                        <div>
+                            <div style={{ fontWeight: 700, fontSize: "0.94rem" }}>Unable to load registered doctors</div>
+                            <div style={{ fontSize: "0.84rem", marginTop: "4px" }}>{doctorsError}</div>
+                        </div>
+                        <button type="button" onClick={refreshDoctors} className="an-btn-secondary">
+                            Retry
+                        </button>
+                    </div>
                 ) : doctors.length === 0 ? (
-                    <div className="card" style={{ padding: "32px", textAlign: "center", color: "var(--d-text-muted)" }}>
-                        No registered doctors found in the directory.
+                    <div className="card" style={{ padding: "32px", textAlign: "center", color: "var(--an-muted)" }}>
+                        <div style={{ fontWeight: 700, color: "var(--an-forest)", marginBottom: "6px" }}>
+                            No registered doctors available right now
+                        </div>
+                        <div style={{ fontSize: "0.86rem" }}>
+                            Registered physicians will appear here as soon as a doctor account is set up.
+                        </div>
                     </div>
                 ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(310px, 1fr))", gap: "20px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(310px, 1fr))", gap: "18px" }}>
                         {doctors.map((doc) => {
                             const isPendingWithThisDoc = activeRequest?.doctor_id === doc.id && activeRequest.status === "pending";
 
@@ -493,100 +415,80 @@ function PatientConsultationContent() {
                                         display: "flex",
                                         flexDirection: "column",
                                         justifyContent: "space-between",
-                                        transition: "transform 0.2s, box-shadow 0.2s",
-                                        border: doc.is_online ? "1px solid #A7F3D0" : "1px solid var(--d-border)",
+                                        border: doc.is_online ? "1.5px solid var(--an-success-border)" : "1px solid var(--an-border)",
                                     }}
                                 >
                                     <div style={{ padding: "20px" }}>
-                                        {/* Top card row: Avatar & Online Badge */}
-                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "14px" }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "14px" }}>
                                             <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
                                                 <div
                                                     style={{
                                                         width: "48px",
                                                         height: "48px",
-                                                        borderRadius: "50%",
-                                                        background: doc.is_online ? "var(--d-primary-light)" : "#E2E8F0",
-                                                        color: doc.is_online ? "var(--d-primary)" : "var(--d-text-muted)",
+                                                        borderRadius: "12px",
+                                                        background: doc.is_online ? "var(--an-forest)" : "var(--an-sage-pale)",
+                                                        color: doc.is_online ? "var(--an-ivory)" : "var(--an-muted)",
                                                         display: "flex",
                                                         alignItems: "center",
                                                         justifyContent: "center",
                                                         fontWeight: 700,
-                                                        fontSize: "1.1rem",
+                                                        fontSize: "1.05rem",
+                                                        flexShrink: 0,
                                                     }}
                                                 >
                                                     {doc.name.replace(/^Dr\.\s*/i, "").substring(0, 2).toUpperCase()}
                                                 </div>
                                                 <div>
-                                                    <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, color: "var(--d-text)" }}>
+                                                    <h3 style={{ margin: 0, fontSize: "1.02rem", fontWeight: 700, color: "var(--an-text-strong)" }}>
                                                         {doc.name.startsWith("Dr") ? doc.name : `Dr. ${doc.name}`}
                                                     </h3>
-                                                    <div style={{ fontSize: "0.82rem", color: "var(--d-primary)", fontWeight: 500, marginTop: "2px" }}>
+                                                    <div style={{ fontSize: "0.82rem", color: "var(--an-forest)", fontWeight: 600, marginTop: "2px" }}>
                                                         {doc.specialization}
                                                     </div>
                                                 </div>
                                             </div>
 
-                                            {/* Presence indicator */}
-                                            <span
-                                                style={{
-                                                    display: "inline-flex",
-                                                    alignItems: "center",
-                                                    gap: "5px",
-                                                    fontSize: "0.75rem",
-                                                    fontWeight: 600,
-                                                    padding: "4px 8px",
-                                                    borderRadius: "12px",
-                                                    background: doc.is_online ? "#ECFDF5" : "#F3F4F6",
-                                                    color: doc.is_online ? "#059669" : "#6B7280",
-                                                }}
-                                            >
-                                                <span
-                                                    style={{
-                                                        width: "6px",
-                                                        height: "6px",
-                                                        borderRadius: "50%",
-                                                        background: doc.is_online ? "#10B981" : "#9CA3AF",
-                                                    }}
-                                                />
-                                                {doc.is_online ? "Available" : "Offline"}
+                                            <span className={`an-pill ${doc.is_online ? "green" : "slate"}`}>
+                                                {doc.is_online ? "● Available" : "Offline"}
                                             </span>
                                         </div>
 
-                                        {/* Doctor details */}
-                                        <div style={{ fontSize: "0.84rem", color: "var(--d-text-muted)", lineHeight: 1.5, marginBottom: "16px" }}>
-                                            <div><strong>Experience:</strong> {doc.experience}</div>
+                                        <div
+                                            style={{
+                                                padding: "10px 12px",
+                                                borderRadius: "var(--an-radius-xs)",
+                                                background: "var(--an-ivory-soft)",
+                                                border: "1px solid var(--an-border)",
+                                                fontSize: "0.82rem",
+                                                color: "var(--an-text)",
+                                                lineHeight: 1.5,
+                                            }}
+                                        >
+                                            {doc.experience && <div><strong>Experience:</strong> {doc.experience}</div>}
                                             <div>
-                                                <strong>Status:</strong>{" "}
+                                                <strong>Availability:</strong>{" "}
                                                 {doc.is_online ? (
-                                                    <span style={{ color: "#059669" }}>Active &amp; ready for calls</span>
+                                                    <span style={{ color: "var(--an-success)", fontWeight: 600 }}>Active &amp; ready for live consultation</span>
                                                 ) : (
-                                                    <span>Currently offline</span>
+                                                    <span style={{ color: "var(--an-muted)" }}>Currently offline</span>
                                                 )}
                                             </div>
                                         </div>
                                     </div>
 
-                                    {/* Action button */}
-                                    <div style={{ padding: "14px 20px", borderTop: "1px solid var(--d-border)", background: "var(--d-surface-hover)" }}>
+                                    <div style={{ padding: "14px 20px", borderTop: "1px solid var(--an-border)", background: "var(--an-ivory-soft)" }}>
                                         <button
+                                            type="button"
                                             onClick={() => setSelectedDoctor(doc)}
-                                            disabled={!doc.is_online || (activeRequest?.status === "pending")}
+                                            disabled={!doc.is_online || activeRequest?.status === "pending"}
+                                            className="an-btn-primary"
                                             style={{
                                                 width: "100%",
-                                                padding: "10px",
-                                                borderRadius: "var(--d-radius-sm)",
-                                                border: "none",
                                                 background: isPendingWithThisDoc
-                                                    ? "#F59E0B"
+                                                    ? "var(--an-warning)"
                                                     : doc.is_online
-                                                    ? "var(--d-primary)"
-                                                    : "#94A3B8",
-                                                color: "#FFF",
-                                                fontWeight: 600,
-                                                fontSize: "0.88rem",
-                                                cursor: doc.is_online && activeRequest?.status !== "pending" ? "pointer" : "not-allowed",
-                                                transition: "all 0.2s",
+                                                    ? "var(--an-forest)"
+                                                    : "var(--an-muted)",
                                             }}
                                         >
                                             {isPendingWithThisDoc
@@ -606,21 +508,7 @@ function PatientConsultationContent() {
             {/* Request Consultation Modal */}
             {selectedDoctor && (
                 <div
-                    style={{
-                        position: "fixed",
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        backgroundColor: "rgba(15, 23, 42, 0.72)",
-                        backdropFilter: "blur(8px)",
-                        WebkitBackdropFilter: "blur(8px)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        zIndex: 1000,
-                        padding: "20px",
-                    }}
+                    className="an-modal-backdrop"
                     onClick={(e) => {
                         if (e.target === e.currentTarget && !submitting) {
                             setSelectedDoctor(null);
@@ -628,49 +516,28 @@ function PatientConsultationContent() {
                     }}
                 >
                     <div
+                        className="card"
                         style={{
                             maxWidth: "540px",
                             width: "100%",
-                            background: "#FFFFFF",
-                            borderRadius: "16px",
-                            boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.3), 0 0 0 1px #E2E8F0",
                             overflow: "hidden",
-                            color: "#0F172A",
+                            color: "var(--an-text)",
                         }}
                     >
-                        {/* Modal Header */}
-                        <div
-                            style={{
-                                padding: "18px 24px",
-                                borderBottom: "1px solid #E2E8F0",
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                                background: "#FFFFFF",
-                            }}
-                        >
+                        <div className="card-header">
                             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                <div
-                                    style={{
-                                        width: "36px",
-                                        height: "36px",
-                                        borderRadius: "10px",
-                                        background: "#E8F6F8",
-                                        color: "#0F7B8A",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        fontSize: "1.1rem",
-                                    }}
-                                >
-                                    🩺
+                                <div className="card-header-icon forest" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                        <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+                                        <path d="M19 10v2a7 7 0 01-14 0v-2" />
+                                    </svg>
                                 </div>
                                 <div>
-                                    <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: "#0F172A" }}>
+                                    <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "var(--an-forest)" }}>
                                         Request Consultation
                                     </h2>
-                                    <p style={{ margin: "2px 0 0", fontSize: "0.78rem", color: "#64748B" }}>
-                                        Connect with your chosen physician
+                                    <p style={{ margin: "2px 0 0", fontSize: "0.78rem", color: "var(--an-muted)" }}>
+                                        Share your symptoms by voice or text before connecting
                                     </p>
                                 </div>
                             </div>
@@ -681,11 +548,11 @@ function PatientConsultationContent() {
                                     width: "32px",
                                     height: "32px",
                                     borderRadius: "50%",
-                                    background: "#F1F5F9",
-                                    border: "none",
+                                    background: "var(--an-ivory-soft)",
+                                    border: "1px solid var(--an-border)",
                                     fontSize: "1.2rem",
                                     cursor: "pointer",
-                                    color: "#64748B",
+                                    color: "var(--an-muted)",
                                     display: "flex",
                                     alignItems: "center",
                                     justifyContent: "center",
@@ -696,67 +563,55 @@ function PatientConsultationContent() {
                             </button>
                         </div>
 
-                        <form onSubmit={handleSendRequest} style={{ padding: "22px 24px" }}>
-                            {/* Selected Doctor Card */}
+                        <form onSubmit={handleSendRequest} style={{ padding: "20px 22px" }}>
+                            {/* Selected Doctor Summary */}
                             <div
                                 style={{
-                                    padding: "14px 16px",
-                                    background: "linear-gradient(135deg, #F0FDF4 0%, #E8F6F8 100%)",
-                                    border: "1px solid #A7F3D0",
-                                    borderRadius: "12px",
-                                    marginBottom: "20px",
+                                    padding: "13px 15px",
+                                    background: "var(--an-sage-pale)",
+                                    border: "1px solid var(--an-sage)",
+                                    borderRadius: "var(--an-radius)",
+                                    marginBottom: "18px",
                                     display: "flex",
                                     alignItems: "center",
                                     justifyContent: "space-between",
                                     gap: "12px",
+                                    flexWrap: "wrap",
                                 }}
                             >
                                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                                     <div
                                         style={{
-                                            width: "44px",
-                                            height: "44px",
-                                            borderRadius: "50%",
-                                            background: "#0F7B8A",
-                                            color: "#FFFFFF",
+                                            width: "42px",
+                                            height: "42px",
+                                            borderRadius: "10px",
+                                            background: "var(--an-forest)",
+                                            color: "var(--an-ivory)",
                                             display: "flex",
                                             alignItems: "center",
                                             justifyContent: "center",
                                             fontWeight: 700,
-                                            fontSize: "1rem",
+                                            fontSize: "0.95rem",
                                             flexShrink: 0,
                                         }}
                                     >
                                         {selectedDoctor.name.replace(/^Dr\.?\s*/i, "").charAt(0).toUpperCase()}
                                     </div>
                                     <div>
-                                        <div style={{ fontWeight: 700, color: "#0F172A", fontSize: "0.98rem" }}>
+                                        <div style={{ fontWeight: 700, color: "var(--an-text-strong)", fontSize: "0.95rem" }}>
                                             {selectedDoctor.name.startsWith("Dr") ? selectedDoctor.name : `Dr. ${selectedDoctor.name}`}
                                         </div>
-                                        <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
-                                            {selectedDoctor.specialization} • {selectedDoctor.experience}
+                                        <div style={{ fontSize: "0.8rem", color: "var(--an-muted)", marginTop: "2px" }}>
+                                            {selectedDoctor.specialization} {selectedDoctor.experience ? `· ${selectedDoctor.experience}` : ""}
                                         </div>
                                     </div>
                                 </div>
 
-                                <span
-                                    style={{
-                                        fontSize: "0.75rem",
-                                        fontWeight: 600,
-                                        padding: "4px 10px",
-                                        borderRadius: "20px",
-                                        background: "#DCFCE7",
-                                        color: "#15803D",
-                                        border: "1px solid #86EFAC",
-                                        whiteSpace: "nowrap",
-                                    }}
-                                >
-                                    ● Available Now
-                                </span>
+                                <span className="an-pill green">● Available Now</span>
                             </div>
 
-                            {/* Reason for Consultation with Voice Dictation */}
-                            <div style={{ marginBottom: "20px" }}>
+                            {/* Reason + Multilingual Voice Intake */}
+                            <div style={{ marginBottom: "18px" }}>
                                 <div
                                     style={{
                                         display: "flex",
@@ -769,14 +624,14 @@ function PatientConsultationContent() {
                                 >
                                     <label
                                         htmlFor="consultation-reason"
-                                        style={{ fontSize: "0.88rem", fontWeight: 600, color: "#0F172A", margin: 0 }}
+                                        style={{ fontSize: "0.86rem", fontWeight: 600, color: "var(--an-text-strong)", margin: 0 }}
                                     >
-                                        Chief Complaint / Symptoms <span style={{ color: "#EF4444" }}>*</span>
+                                        Chief Complaint / Symptoms <span style={{ color: "var(--an-error)" }}>*</span>
                                     </label>
 
-                                    {/* Voice Input Toolbar */}
                                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                                         <select
+                                            className="an-select"
                                             value={intakeLang}
                                             onChange={(e) => {
                                                 const newLang = e.target.value;
@@ -786,16 +641,7 @@ function PatientConsultationContent() {
                                                     startIntakeVoice(newLang);
                                                 }
                                             }}
-                                            style={{
-                                                fontSize: "0.82rem",
-                                                padding: "6px 10px",
-                                                borderRadius: "8px",
-                                                border: "1px solid #CBD5E1",
-                                                background: "#FFFFFF",
-                                                color: "#0F172A",
-                                                cursor: "pointer",
-                                                outline: "none",
-                                            }}
+                                            style={{ width: "auto", padding: "5px 10px", fontSize: "0.8rem" }}
                                             title="Choose spoken language for speech recognition"
                                         >
                                             {SUPPORTED_MULTILINGUAL_LANGUAGES.map((l) => (
@@ -814,29 +660,10 @@ function PatientConsultationContent() {
                                                     startIntakeVoice(intakeLang);
                                                 }
                                             }}
-                                            style={{
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: "6px",
-                                                padding: "6px 14px",
-                                                borderRadius: "20px",
-                                                fontSize: "0.82rem",
-                                                fontWeight: 600,
-                                                border: "none",
-                                                background: isIntakeListening ? "#DC2626" : "#0F7B8A",
-                                                color: "#FFFFFF",
-                                                cursor: "pointer",
-                                                boxShadow: isIntakeListening ? "0 0 12px rgba(220, 38, 38, 0.6)" : "0 2px 6px rgba(15, 123, 138, 0.25)",
-                                                transition: "all 0.2s ease",
-                                            }}
+                                            className={isIntakeListening ? "an-btn-danger" : "an-btn-primary"}
+                                            style={{ padding: "6px 14px", borderRadius: "999px", fontSize: "0.8rem" }}
                                         >
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-                                                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                                                <line x1="12" y1="19" x2="12" y2="23" />
-                                                <line x1="8" y1="23" x2="16" y2="23" />
-                                            </svg>
-                                            {isIntakeListening ? "Listening (Tap to Stop)" : "Voice Speak"}
+                                            {isIntakeListening ? "Listening (Tap to Stop)" : "🎙 Voice Speak"}
                                         </button>
                                     </div>
                                 </div>
@@ -844,52 +671,19 @@ function PatientConsultationContent() {
                                 <textarea
                                     id="consultation-reason"
                                     rows={4}
+                                    className="an-textarea"
                                     value={reason}
                                     onChange={(e) => setReason(e.target.value)}
-                                    placeholder="Type your medical concerns or click 'Voice Speak' to dictate your symptoms in your preferred Indian language..."
+                                    placeholder="Describe your symptoms or tap 'Voice Speak' to dictate in your preferred Indian language..."
                                     required
                                     style={{
-                                        width: "100%",
-                                        padding: "12px 14px",
-                                        borderRadius: "10px",
-                                        border: `1.5px solid ${isIntakeListening ? "#0F7B8A" : "#CBD5E1"}`,
-                                        background: "#FFFFFF",
-                                        color: "#0F172A",
-                                        fontFamily: "inherit",
-                                        fontSize: "0.92rem",
-                                        lineHeight: "1.5",
-                                        resize: "vertical",
-                                        outline: "none",
-                                        boxShadow: isIntakeListening ? "0 0 0 3px rgba(15, 123, 138, 0.15)" : "none",
+                                        borderColor: isIntakeListening ? "var(--an-forest)" : undefined,
+                                        lineHeight: 1.55,
                                     }}
                                 />
 
-                                {/* Voice status feedback */}
                                 {isIntakeListening && (
-                                    <div
-                                        style={{
-                                            marginTop: "8px",
-                                            padding: "8px 12px",
-                                            background: "#FEF3C7",
-                                            border: "1px solid #FCD34D",
-                                            borderRadius: "8px",
-                                            fontSize: "0.82rem",
-                                            color: "#92400E",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: "8px",
-                                        }}
-                                    >
-                                        <span
-                                            style={{
-                                                width: "8px",
-                                                height: "8px",
-                                                borderRadius: "50%",
-                                                background: "#DC2626",
-                                                display: "inline-block",
-                                                animation: "pulse 1.2s infinite",
-                                            }}
-                                        />
+                                    <div className="an-alert warning" style={{ marginTop: "8px", marginBottom: 0 }}>
                                         <span>
                                             🎙️ <strong>Live Speech:</strong> {intakeInterim || "Listening... Speak your symptoms clearly."}
                                         </span>
@@ -897,14 +691,14 @@ function PatientConsultationContent() {
                                 )}
 
                                 {intakeError && (
-                                    <div style={{ marginTop: "8px", fontSize: "0.82rem", color: "#DC2626" }}>
-                                        ⚠️ {intakeError}
+                                    <div style={{ marginTop: "8px", fontSize: "0.82rem", color: "var(--an-error)" }}>
+                                        ⚠ {intakeError}
                                     </div>
                                 )}
 
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "6px" }}>
-                                    <span style={{ fontSize: "0.78rem", color: "#64748B" }}>
-                                        Recognized speech is editable. Review and adjust before sending.
+                                    <span style={{ fontSize: "0.76rem", color: "var(--an-muted)" }}>
+                                        Recognized speech is editable. Review before sending.
                                     </span>
                                     {reason && (
                                         <button
@@ -914,7 +708,7 @@ function PatientConsultationContent() {
                                                 background: "none",
                                                 border: "none",
                                                 fontSize: "0.78rem",
-                                                color: "#64748B",
+                                                color: "var(--an-muted)",
                                                 textDecoration: "underline",
                                                 cursor: "pointer",
                                                 padding: 0,
@@ -926,23 +720,22 @@ function PatientConsultationContent() {
                                 </div>
                             </div>
 
-                            {/* Consultation Priority */}
-                            <div style={{ marginBottom: "24px" }}>
-                                <label style={{ display: "block", fontSize: "0.88rem", fontWeight: 600, color: "#0F172A", marginBottom: "8px" }}>
+                            {/* Priority */}
+                            <div style={{ marginBottom: "22px" }}>
+                                <label style={{ display: "block", fontSize: "0.86rem", fontWeight: 600, color: "var(--an-text-strong)", marginBottom: "8px" }}>
                                     Consultation Priority
                                 </label>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                                <div className="an-two-col">
                                     <label
                                         style={{
                                             padding: "12px 14px",
-                                            borderRadius: "10px",
-                                            border: `1.5px solid ${urgency === "routine" ? "#0F7B8A" : "#E2E8F0"}`,
-                                            background: urgency === "routine" ? "#E8F6F8" : "#FFFFFF",
+                                            borderRadius: "var(--an-radius-sm)",
+                                            border: `1.5px solid ${urgency === "routine" ? "var(--an-forest)" : "var(--an-border)"}`,
+                                            background: urgency === "routine" ? "var(--an-sage-pale)" : "var(--an-white)",
                                             cursor: "pointer",
                                             display: "flex",
                                             alignItems: "flex-start",
                                             gap: "10px",
-                                            transition: "all 0.15s ease",
                                         }}
                                     >
                                         <input
@@ -951,13 +744,13 @@ function PatientConsultationContent() {
                                             value="routine"
                                             checked={urgency === "routine"}
                                             onChange={() => setUrgency("routine")}
-                                            style={{ marginTop: "3px" }}
+                                            style={{ marginTop: "3px", accentColor: "var(--an-forest)" }}
                                         />
                                         <div>
-                                            <div style={{ fontWeight: 600, fontSize: "0.88rem", color: urgency === "routine" ? "#0F7B8A" : "#0F172A" }}>
+                                            <div style={{ fontWeight: 700, fontSize: "0.86rem", color: urgency === "routine" ? "var(--an-forest)" : "var(--an-text-strong)" }}>
                                                 Standard Routine
                                             </div>
-                                            <div style={{ fontSize: "0.75rem", color: "#64748B", marginTop: "1px" }}>
+                                            <div style={{ fontSize: "0.75rem", color: "var(--an-muted)", marginTop: "1px" }}>
                                                 Standard medical review
                                             </div>
                                         </div>
@@ -966,14 +759,13 @@ function PatientConsultationContent() {
                                     <label
                                         style={{
                                             padding: "12px 14px",
-                                            borderRadius: "10px",
-                                            border: `1.5px solid ${urgency === "urgent" ? "#EF4444" : "#E2E8F0"}`,
-                                            background: urgency === "urgent" ? "#FEF2F2" : "#FFFFFF",
+                                            borderRadius: "var(--an-radius-sm)",
+                                            border: `1.5px solid ${urgency === "urgent" ? "var(--an-error)" : "var(--an-border)"}`,
+                                            background: urgency === "urgent" ? "var(--an-error-light)" : "var(--an-white)",
                                             cursor: "pointer",
                                             display: "flex",
                                             alignItems: "flex-start",
                                             gap: "10px",
-                                            transition: "all 0.15s ease",
                                         }}
                                     >
                                         <input
@@ -982,13 +774,13 @@ function PatientConsultationContent() {
                                             value="urgent"
                                             checked={urgency === "urgent"}
                                             onChange={() => setUrgency("urgent")}
-                                            style={{ marginTop: "3px" }}
+                                            style={{ marginTop: "3px", accentColor: "var(--an-error)" }}
                                         />
                                         <div>
-                                            <div style={{ fontWeight: 600, fontSize: "0.88rem", color: urgency === "urgent" ? "#DC2626" : "#0F172A" }}>
+                                            <div style={{ fontWeight: 700, fontSize: "0.86rem", color: urgency === "urgent" ? "var(--an-error)" : "var(--an-text-strong)" }}>
                                                 High Priority
                                             </div>
-                                            <div style={{ fontSize: "0.75rem", color: "#64748B", marginTop: "1px" }}>
+                                            <div style={{ fontSize: "0.75rem", color: "var(--an-muted)", marginTop: "1px" }}>
                                                 Urgent medical triage
                                             </div>
                                         </div>
@@ -996,41 +788,16 @@ function PatientConsultationContent() {
                                 </div>
                             </div>
 
-                            {/* Actions */}
-                            <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", paddingTop: "8px", borderTop: "1px solid #F1F5F9" }}>
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", paddingTop: "12px", borderTop: "1px solid var(--an-border)" }}>
                                 <button
                                     type="button"
                                     onClick={() => setSelectedDoctor(null)}
                                     disabled={submitting}
-                                    style={{
-                                        padding: "10px 18px",
-                                        borderRadius: "8px",
-                                        border: "1px solid #CBD5E1",
-                                        background: "#FFFFFF",
-                                        color: "#475569",
-                                        cursor: "pointer",
-                                        fontSize: "0.88rem",
-                                        fontWeight: 600,
-                                    }}
+                                    className="an-btn-secondary"
                                 >
                                     Cancel
                                 </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    style={{
-                                        padding: "10px 24px",
-                                        borderRadius: "8px",
-                                        border: "none",
-                                        background: "#0F7B8A",
-                                        color: "#FFFFFF",
-                                        fontWeight: 600,
-                                        fontSize: "0.88rem",
-                                        cursor: submitting ? "not-allowed" : "pointer",
-                                        boxShadow: "0 4px 12px rgba(15, 123, 138, 0.35)",
-                                        opacity: submitting ? 0.7 : 1,
-                                    }}
-                                >
+                                <button type="submit" disabled={submitting} className="an-btn-primary">
                                     {submitting ? "Sending Request..." : "Send Request Now"}
                                 </button>
                             </div>
@@ -1038,16 +805,13 @@ function PatientConsultationContent() {
                     </div>
                 </div>
             )}
-
-            {/* Multilingual AI Clinical Assistant */}
-            <MultilingualChatbot patientId={user?.id} patientName={user?.user_metadata?.name || user?.user_metadata?.full_name || undefined} />
         </div>
     );
 }
 
 export default function PatientConsultationPage() {
     return (
-        <Suspense fallback={<div style={{ padding: "40px", textAlign: "center", color: "var(--d-text-muted)" }}>Loading consultation directory...</div>}>
+        <Suspense fallback={<div style={{ padding: "40px", textAlign: "center", color: "var(--an-muted)" }}>Loading consultation directory...</div>}>
             <PatientConsultationContent />
         </Suspense>
     );

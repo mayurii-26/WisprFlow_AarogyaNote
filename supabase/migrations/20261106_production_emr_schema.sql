@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: Production EMR & Consultation Schema for DiagnoAssist
+-- Migration: Production EMR & Consultation Schema for AarogyaNote
 -- Created at: 2026-11-06
 -- Description:
 --   1. Ensures user_profiles table with Auto-Sync Trigger from auth.users.
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS public.consultation_requests (
     reason TEXT NOT NULL,
     patient_name TEXT,
     status TEXT NOT NULL DEFAULT 'pending' 
-        CHECK (status IN ('pending', 'accepted', 'rejected', 'in_progress', 'completed', 'cancelled')),
+        CHECK (status IN ('pending', 'accepted', 'active', 'in_progress', 'rejected', 'completed', 'ended', 'expired', 'cancelled')),
     room_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -106,19 +106,23 @@ CREATE INDEX IF NOT EXISTS idx_patient_details_doctor_id ON public.patient_detai
 CREATE INDEX IF NOT EXISTS idx_patient_details_room_id ON public.patient_details(room_id);
 CREATE INDEX IF NOT EXISTS idx_patient_details_status ON public.patient_details(status);
 
--- 5. Structured Prescriptions Table (for extracted Rx items)
+-- 5. Structured Prescriptions Table (for extracted Rx items; patient_id nullable for walk-ins)
 CREATE TABLE IF NOT EXISTS public.prescriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     clinical_report_id UUID REFERENCES public.patient_details(id) ON DELETE CASCADE,
-    patient_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    patient_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    patient_record_id UUID REFERENCES public.patients(id) ON DELETE SET NULL,
     doctor_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     medication_name TEXT NOT NULL,
     dosage TEXT,
     frequency TEXT,
     duration TEXT,
     instructions TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.prescriptions ENABLE ROW LEVEL SECURITY;
 
 -- 6. Enable Realtime Publications for Live Video & Consultation Sync
 DO $$

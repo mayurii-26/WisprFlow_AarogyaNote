@@ -418,17 +418,17 @@ export default function ClinicalReportModal({
                 <div
                     style={{
                         padding: "16px 24px",
-                        borderBottom: "1px solid var(--d-border)",
+                        borderBottom: "1px solid var(--an-border)",
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
-                        background: "var(--d-surface-alt, #F8FAFC)",
+                        background: "var(--an-ivory-soft, #FAF7F1)",
                     }}
                 >
                     <div>
                         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                             <h2 style={{ margin: 0, fontSize: "1.25rem", fontWeight: 700, color: "var(--d-text)" }}>
-                                Hospital Clinical EMR Documentation
+                                AarogyaNote Clinical EMR Documentation
                             </h2>
                             <span
                                 style={{
@@ -543,7 +543,7 @@ export default function ClinicalReportModal({
                         }}
                     >
                         <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#F59E0B", animation: "pulse 1.2s infinite" }} />
-                        Translating clinical record into {SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label} via Gnani AI Vachana...
+                        Translating clinical record into {SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label} via legacy Gnani AI Vachana...
                     </div>
                 )}
 
@@ -579,7 +579,7 @@ export default function ClinicalReportModal({
                             <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#4F46E5", animation: "pulse 1.2s infinite" }} />
                             <span>
                                 <strong>Voice Dictation Active on [{activeDictationField?.replace("_", " ").toUpperCase()}]:</strong>{" "}
-                                {dictationInterim || "Listening via Gnani Prisma... Speak clinical findings clearly."}
+                                {dictationInterim || "Listening via legacy Gnani Prisma... Speak clinical findings clearly."}
                             </span>
                         </div>
                         <button
@@ -618,7 +618,7 @@ export default function ClinicalReportModal({
                     <span>
                         {isApproved
                             ? "Finalized & digitally authenticated clinical encounter documentation. Stored in patient longitudinal EMR."
-                            : "Synthesized from Gnani AI consultation transcript. Review each clinical section, adjust diagnoses/orders, preview complete document, and sign off."}
+                            : "Synthesized draft clinical note. Review each section, distinguish suggestions from confirmed findings, and explicitly sign off before approval."}
                     </span>
                 </div>
 
@@ -673,9 +673,9 @@ export default function ClinicalReportModal({
                 >
                     {/* TAB: COMPLETE EMR PREVIEW */}
                     {activeTab === "preview" && (
-                        <div style={{ background: "#F1F5F9", padding: "16px", borderRadius: "8px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", background: "#FFF", padding: "8px 14px", borderRadius: "6px", border: "1px solid #E2E8F0" }}>
-                                <span style={{ fontSize: "0.84rem", color: "#475569" }}>
+                        <div style={{ background: "var(--an-ivory, #F5F1E8)", padding: "16px", borderRadius: "8px" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", background: "#FFF", padding: "8px 14px", borderRadius: "6px", border: "1px solid var(--an-border, #DFE6DC)" }}>
+                                <span style={{ fontSize: "0.84rem", color: "var(--an-text)" }}>
                                     Showing live preview of the complete 16-section clinical encounter document.
                                 </span>
                                 <button
@@ -683,7 +683,7 @@ export default function ClinicalReportModal({
                                     style={{
                                         padding: "6px 14px",
                                         borderRadius: "6px",
-                                        background: "var(--d-primary, #2563EB)",
+                                        background: "var(--an-forest, #173F35)",
                                         color: "#FFF",
                                         border: "none",
                                         fontSize: "0.82rem",
@@ -713,13 +713,13 @@ export default function ClinicalReportModal({
                     {activeTab === "summary" && (
                         <div>
                             {reportLang !== "en" && (
-                                <div style={{ marginBottom: "16px", padding: "10px 14px", background: "#EFF6FF", border: "1px solid #93C5FD", borderRadius: "6px", fontSize: "0.82rem", color: "#1E40AF", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                <div style={{ marginBottom: "16px", padding: "10px 14px", background: "var(--an-sage-pale, #E8EFE5)", border: "1px solid var(--an-sage, #A8BDA5)", borderRadius: "6px", fontSize: "0.82rem", color: "var(--an-forest, #173F35)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                     <span>🌐 <strong>Displaying Certified Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label || reportLang}).</strong> Clinical terms and ICD codes are legally preserved.</span>
                                     {isDoctor && !isApproved && (
                                         <button
                                             type="button"
                                             onClick={() => setReportLang("en")}
-                                            style={{ padding: "4px 8px", background: "#DBEAFE", border: "1px solid #93C5FD", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "#1E40AF", cursor: "pointer" }}
+                                            style={{ padding: "4px 8px", background: "var(--an-white, #FFFFFF)", border: "1px solid var(--an-forest, #173F35)", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "var(--an-forest, #173F35)", cursor: "pointer" }}
                                         >
                                             Switch to English to Edit
                                         </button>
@@ -762,7 +762,7 @@ export default function ClinicalReportModal({
                                         style={{ width: "100%", padding: "8px 12px", borderRadius: "6px", border: "1px solid var(--d-border)", fontSize: "0.88rem" }}
                                     />
                                 ) : (
-                                    <div style={{ padding: "10px 14px", background: "var(--d-surface-alt, #F8FAFC)", borderRadius: "6px", border: "1px solid var(--d-border)", fontWeight: 600 }}>
+                                    <div style={{ padding: "10px 14px", background: "var(--an-ivory-soft, #FAF7F1)", borderRadius: "6px", border: "1px solid var(--d-border)", fontWeight: 600 }}>
                                         {activeDisplayReport.chief_complaint || chiefComplaint || "Acute consultation"}
                                     </div>
                                 )}
@@ -780,7 +780,7 @@ export default function ClinicalReportModal({
                                         style={{ width: "100%", padding: "10px 12px", borderRadius: "6px", border: "1px solid var(--d-border)", fontSize: "0.88rem", lineHeight: "1.5", fontFamily: "inherit" }}
                                     />
                                 ) : (
-                                    <div style={{ padding: "12px 14px", background: "var(--d-surface-alt, #F8FAFC)", borderRadius: "6px", border: "1px solid var(--d-border)", lineHeight: "1.5" }}>
+                                    <div style={{ padding: "12px 14px", background: "var(--an-ivory-soft, #FAF7F1)", borderRadius: "6px", border: "1px solid var(--d-border)", lineHeight: "1.5" }}>
                                         {activeDisplayReport.summary || summary || "No summary documented."}
                                     </div>
                                 )}
@@ -822,7 +822,7 @@ export default function ClinicalReportModal({
                                         placeholder="Add attending clinician observations or instructions..."
                                     />
                                 ) : (
-                                    <div style={{ padding: "10px 14px", background: "var(--d-surface-alt, #F8FAFC)", borderRadius: "6px", border: "1px solid var(--d-border)" }}>
+                                    <div style={{ padding: "10px 14px", background: "var(--an-ivory-soft, #FAF7F1)", borderRadius: "6px", border: "1px solid var(--d-border)" }}>
                                         {activeDisplayReport.doctor_notes || doctorNotes || "None added."}
                                     </div>
                                 )}
@@ -834,13 +834,13 @@ export default function ClinicalReportModal({
                     {activeTab === "hpi_history" && (
                         <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
                             {reportLang !== "en" && (
-                                <div style={{ padding: "10px 14px", background: "#EFF6FF", border: "1px solid #93C5FD", borderRadius: "6px", fontSize: "0.82rem", color: "#1E40AF", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                <div style={{ padding: "10px 14px", background: "var(--an-sage-pale, #E8EFE5)", border: "1px solid var(--an-sage, #A8BDA5)", borderRadius: "6px", fontSize: "0.82rem", color: "var(--an-forest, #173F35)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                     <span>🌐 <strong>Displaying Certified Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label || reportLang}).</strong></span>
                                     {isDoctor && !isApproved && (
                                         <button
                                             type="button"
                                             onClick={() => setReportLang("en")}
-                                            style={{ padding: "4px 8px", background: "#DBEAFE", border: "1px solid #93C5FD", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "#1E40AF", cursor: "pointer" }}
+                                            style={{ padding: "4px 8px", background: "var(--an-white, #FFFFFF)", border: "1px solid var(--an-forest, #173F35)", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "var(--an-forest, #173F35)", cursor: "pointer" }}
                                         >
                                             Switch to English to Edit
                                         </button>
@@ -947,13 +947,13 @@ export default function ClinicalReportModal({
                     {activeTab === "soap" && (
                         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                             {reportLang !== "en" && (
-                                <div style={{ padding: "10px 14px", background: "#EFF6FF", border: "1px solid #93C5FD", borderRadius: "6px", fontSize: "0.82rem", color: "#1E40AF", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                <div style={{ padding: "10px 14px", background: "var(--an-sage-pale, #E8EFE5)", border: "1px solid var(--an-sage, #A8BDA5)", borderRadius: "6px", fontSize: "0.82rem", color: "var(--an-forest, #173F35)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                     <span>🌐 <strong>Displaying Certified Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label || reportLang}).</strong></span>
                                     {isDoctor && !isApproved && (
                                         <button
                                             type="button"
                                             onClick={() => setReportLang("en")}
-                                            style={{ padding: "4px 8px", background: "#DBEAFE", border: "1px solid #93C5FD", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "#1E40AF", cursor: "pointer" }}
+                                            style={{ padding: "4px 8px", background: "var(--an-white, #FFFFFF)", border: "1px solid var(--an-forest, #173F35)", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "var(--an-forest, #173F35)", cursor: "pointer" }}
                                         >
                                             Switch to English to Edit
                                         </button>
@@ -961,8 +961,8 @@ export default function ClinicalReportModal({
                                 </div>
                             )}
 
-                            <div style={{ border: "1px solid #BFDBFE", borderRadius: "8px", overflow: "hidden" }}>
-                                <div style={{ background: "#EFF6FF", padding: "8px 14px", fontWeight: 700, color: "#1E40AF", fontSize: "0.84rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <div style={{ border: "1px solid var(--an-sage, #A8BDA5)", borderRadius: "8px", overflow: "hidden" }}>
+                                <div style={{ background: "var(--an-sage-pale, #E8EFE5)", padding: "8px 14px", fontWeight: 700, color: "var(--an-forest, #173F35)", fontSize: "0.84rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                     <span>S — Subjective (Patient narrative, chief complaint, symptom onset)</span>
                                     {isEditable && (
                                         <button
@@ -976,9 +976,9 @@ export default function ClinicalReportModal({
                                                 borderRadius: "12px",
                                                 fontSize: "0.75rem",
                                                 fontWeight: 600,
-                                                border: "none",
-                                                background: isDictating && activeDictationField === "soap_subjective" ? "#EF4444" : "#DBEAFE",
-                                                color: isDictating && activeDictationField === "soap_subjective" ? "#FFF" : "#1E40AF",
+                                                border: "1px solid var(--an-sage)",
+                                                background: isDictating && activeDictationField === "soap_subjective" ? "var(--an-error)" : "#FFFFFF",
+                                                color: isDictating && activeDictationField === "soap_subjective" ? "#FFF" : "var(--an-forest)",
                                                 cursor: "pointer",
                                             }}
                                         >
@@ -1102,13 +1102,13 @@ export default function ClinicalReportModal({
                     {activeTab === "symptoms" && (
                         <div>
                             {reportLang !== "en" && (
-                                <div style={{ marginBottom: "16px", padding: "10px 14px", background: "#EFF6FF", border: "1px solid #93C5FD", borderRadius: "6px", fontSize: "0.82rem", color: "#1E40AF", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                <div style={{ marginBottom: "16px", padding: "10px 14px", background: "var(--an-sage-pale, #E8EFE5)", border: "1px solid var(--an-sage, #A8BDA5)", borderRadius: "6px", fontSize: "0.82rem", color: "var(--an-forest, #173F35)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                     <span>🌐 <strong>Displaying Certified Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label || reportLang}).</strong></span>
                                     {isDoctor && !isApproved && (
                                         <button
                                             type="button"
                                             onClick={() => setReportLang("en")}
-                                            style={{ padding: "4px 8px", background: "#DBEAFE", border: "1px solid #93C5FD", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "#1E40AF", cursor: "pointer" }}
+                                            style={{ padding: "4px 8px", background: "var(--an-white, #FFFFFF)", border: "1px solid var(--an-forest, #173F35)", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "var(--an-forest, #173F35)", cursor: "pointer" }}
                                         >
                                             Switch to English to Edit
                                         </button>
@@ -1132,7 +1132,7 @@ export default function ClinicalReportModal({
 
                             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.86rem" }}>
                                 <thead>
-                                    <tr style={{ background: "var(--d-surface-alt, #F8FAFC)", borderBottom: "1px solid var(--d-border)" }}>
+                                    <tr style={{ background: "var(--an-ivory-soft, #FAF7F1)", borderBottom: "1px solid var(--d-border)" }}>
                                         <th style={{ padding: "8px 12px", textAlign: "left" }}>Symptom</th>
                                         <th style={{ padding: "8px 12px", textAlign: "left" }}>Duration</th>
                                         <th style={{ padding: "8px 12px", textAlign: "left" }}>Severity</th>
@@ -1191,13 +1191,13 @@ export default function ClinicalReportModal({
                     {activeTab === "icd" && (
                         <div>
                             {reportLang !== "en" && (
-                                <div style={{ marginBottom: "16px", padding: "10px 14px", background: "#EFF6FF", border: "1px solid #93C5FD", borderRadius: "6px", fontSize: "0.82rem", color: "#1E40AF", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                <div style={{ marginBottom: "16px", padding: "10px 14px", background: "var(--an-sage-pale, #E8EFE5)", border: "1px solid var(--an-sage, #A8BDA5)", borderRadius: "6px", fontSize: "0.82rem", color: "var(--an-forest, #173F35)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                     <span>🌐 <strong>Displaying Certified Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label || reportLang}).</strong></span>
                                     {isDoctor && !isApproved && (
                                         <button
                                             type="button"
                                             onClick={() => setReportLang("en")}
-                                            style={{ padding: "4px 8px", background: "#DBEAFE", border: "1px solid #93C5FD", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "#1E40AF", cursor: "pointer" }}
+                                            style={{ padding: "4px 8px", background: "var(--an-white, #FFFFFF)", border: "1px solid var(--an-forest, #173F35)", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "var(--an-forest, #173F35)", cursor: "pointer" }}
                                         >
                                             Switch to English to Edit
                                         </button>
@@ -1212,12 +1212,12 @@ export default function ClinicalReportModal({
                                 </h4>
                                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                                     {((reportLang !== "en" && activeDisplayReport.differential_diagnoses && activeDisplayReport.differential_diagnoses.length > 0 ? activeDisplayReport.differential_diagnoses : differentialDiagnoses)).map((d, idx) => (
-                                        <div key={idx} style={{ padding: "10px 14px", borderRadius: "6px", background: "#F8FAFC", border: "1px solid var(--d-border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                        <div key={idx} style={{ padding: "10px 14px", borderRadius: "6px", background: "var(--an-ivory-soft, #FAF7F1)", border: "1px solid var(--an-border)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                                             <div>
-                                                <strong style={{ fontSize: "0.92rem", color: "#1E3A8A" }}>{d.diagnosis}</strong>
-                                                <div style={{ fontSize: "0.8rem", color: "#64748B", marginTop: "2px" }}>{d.supporting_evidence || d.reasoning}</div>
+                                                <strong style={{ fontSize: "0.92rem", color: "var(--an-forest, #173F35)" }}>{d.diagnosis}</strong>
+                                                <div style={{ fontSize: "0.8rem", color: "var(--an-muted)", marginTop: "2px" }}>{d.supporting_evidence || d.reasoning}</div>
                                             </div>
-                                            <span style={{ fontSize: "0.75rem", padding: "3px 8px", borderRadius: "10px", background: "#EFF6FF", color: "#1D4ED8", fontWeight: 600 }}>
+                                            <span style={{ fontSize: "0.75rem", padding: "3px 8px", borderRadius: "10px", background: "var(--an-sage-pale, #E8EFE5)", color: "var(--an-forest, #173F35)", fontWeight: 600 }}>
                                                 {d.status || (idx === 0 ? "Working Impression" : "Differential")} ({d.confidence || "Moderate"})
                                             </span>
                                         </div>
@@ -1242,7 +1242,7 @@ export default function ClinicalReportModal({
                                 </div>
                                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.86rem" }}>
                                     <thead>
-                                        <tr style={{ background: "var(--d-surface-alt, #F8FAFC)", borderBottom: "1px solid var(--d-border)" }}>
+                                        <tr style={{ background: "var(--an-ivory-soft, #FAF7F1)", borderBottom: "1px solid var(--d-border)" }}>
                                             <th style={{ padding: "8px 12px", textAlign: "left", width: "16%" }}>Code</th>
                                             <th style={{ padding: "8px 12px", textAlign: "left", width: "32%" }}>Official Description</th>
                                             <th style={{ padding: "8px 12px", textAlign: "left", width: "26%" }}>Evidence</th>
@@ -1253,7 +1253,7 @@ export default function ClinicalReportModal({
                                     <tbody>
                                         {((reportLang !== "en" && activeDisplayReport.icd_10_codes && activeDisplayReport.icd_10_codes.length > 0 ? activeDisplayReport.icd_10_codes : icdCodes)).map((item, idx) => (
                                             <tr key={idx} style={{ borderBottom: "1px solid var(--d-border)" }}>
-                                                <td style={{ padding: "8px 12px", fontFamily: "monospace", fontWeight: 700, color: "#1E40AF" }}>{item.code}</td>
+                                                <td style={{ padding: "8px 12px", fontFamily: "monospace", fontWeight: 700, color: "var(--an-forest, #173F35)" }}>{item.code}</td>
                                                 <td style={{ padding: "8px 12px", fontWeight: 600 }}>{item.description}</td>
                                                 <td style={{ padding: "8px 12px", color: "var(--d-text-muted)", fontSize: "0.82rem" }}>{item.supporting_evidence || item.evidence}</td>
                                                 <td style={{ padding: "8px 12px" }}>
@@ -1292,13 +1292,13 @@ export default function ClinicalReportModal({
                     {activeTab === "treatment" && (
                         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                             {reportLang !== "en" && (
-                                <div style={{ padding: "10px 14px", background: "#EFF6FF", border: "1px solid #93C5FD", borderRadius: "6px", fontSize: "0.82rem", color: "#1E40AF", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                <div style={{ padding: "10px 14px", background: "var(--an-sage-pale, #E8EFE5)", border: "1px solid var(--an-sage, #A8BDA5)", borderRadius: "6px", fontSize: "0.82rem", color: "var(--an-forest, #173F35)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                     <span>🌐 <strong>Displaying Certified Translation ({SUPPORTED_MULTILINGUAL_LANGUAGES.find((l) => l.code === reportLang)?.label || reportLang}).</strong></span>
                                     {isDoctor && !isApproved && (
                                         <button
                                             type="button"
                                             onClick={() => setReportLang("en")}
-                                            style={{ padding: "4px 8px", background: "#DBEAFE", border: "1px solid #93C5FD", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "#1E40AF", cursor: "pointer" }}
+                                            style={{ padding: "4px 8px", background: "var(--an-white, #FFFFFF)", border: "1px solid var(--an-forest, #173F35)", borderRadius: "4px", fontSize: "0.76rem", fontWeight: 700, color: "var(--an-forest, #173F35)", cursor: "pointer" }}
                                         >
                                             Switch to English to Edit
                                         </button>
@@ -1410,9 +1410,9 @@ export default function ClinicalReportModal({
                             style={{
                                 padding: "8px 18px",
                                 borderRadius: "6px",
-                                border: "1px solid #2563EB",
-                                background: "#EFF6FF",
-                                color: "#1E40AF",
+                                border: "1px solid var(--an-forest, #173F35)",
+                                background: "var(--an-sage-pale, #E8EFE5)",
+                                color: "var(--an-forest, #173F35)",
                                 cursor: "pointer",
                                 fontSize: "0.84rem",
                                 fontWeight: 700,
@@ -1431,9 +1431,9 @@ export default function ClinicalReportModal({
                             style={{
                                 padding: "8px 18px",
                                 borderRadius: "6px",
-                                border: "1px solid var(--d-border)",
-                                background: "var(--d-surface-alt, #F8FAFC)",
-                                color: "var(--d-text)",
+                                border: "1px solid var(--an-border)",
+                                background: "var(--an-ivory-soft, #FAF7F1)",
+                                color: "var(--an-text)",
                                 cursor: "pointer",
                                 fontSize: "0.84rem",
                                 fontWeight: 600,
@@ -1450,7 +1450,7 @@ export default function ClinicalReportModal({
                                     padding: "8px 22px",
                                     borderRadius: "6px",
                                     border: "none",
-                                    background: isSaving ? "#9CA3AF" : "#16A34A",
+                                    background: isSaving ? "var(--an-muted)" : "var(--an-success, #287A57)",
                                     color: "#FFF",
                                     cursor: isSaving ? "not-allowed" : "pointer",
                                     fontSize: "0.84rem",
@@ -1458,7 +1458,7 @@ export default function ClinicalReportModal({
                                     display: "flex",
                                     alignItems: "center",
                                     gap: "6px",
-                                    boxShadow: "0 2px 4px rgba(22, 163, 74, 0.2)",
+                                    boxShadow: "var(--an-shadow-xs)",
                                 }}
                             >
                                 {isSaving ? "Authenticating & Saving..." : "✓ Approve & Authenticate EMR"}

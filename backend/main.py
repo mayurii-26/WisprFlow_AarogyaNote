@@ -1,22 +1,78 @@
 import uuid
-
-def normalize_uuid(val: str, namespace_prefix: str = "walkin") -> str:
-    if not val:
-        return str(uuid.uuid4())
-    try:
-        return str(uuid.UUID(str(val)))
-    except (ValueError, AttributeError):
-        return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{namespace_prefix}:{val}"))
 import os
 import asyncio
 import json
 from datetime import datetime, timezone
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Response
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr
 from typing import Optional, List, Dict, Any
 import websockets
+
+try:
+    from auth import AuthenticatedUser, authenticate_websocket, get_current_user
+except ImportError:
+    from backend.auth import AuthenticatedUser, authenticate_websocket, get_current_user
+
+
+def parse_uuid_or_none(val: Optional[str]) -> Optional[str]:
+    """Return canonical UUID string if `val` is a valid UUID; otherwise None."""
+    if not val:
+        return None
+    try:
+        return str(uuid.UUID(str(val).strip()))
+    except (ValueError, AttributeError):
+        return None
+
+
+def require_uuid(val: Optional[str], field_name: str = "id") -> str:
+    """Validate that `val` is a valid UUID string and return canonical form."""
+    parsed = parse_uuid_or_none(val)
+    if not parsed:
+        raise HTTPException(status_code=422, detail=f"Invalid UUID for {field_name}.")
+    return parsed
+
+
+def _ids_match(a: Optional[str], b: Optional[str]) -> bool:
+    if not a or not b:
+        return False
+    pa, pb = parse_uuid_or_none(a), parse_uuid_or_none(b)
+    if pa and pb:
+        return pa == pb
+    return str(a).strip() == str(b).strip()
+
+
+def _ensure_doctor_role(current_user: AuthenticatedUser) -> None:
+    if current_user.role and current_user.role != "doctor":
+        raise HTTPException(status_code=403, detail="Only doctors are authorized to perform this action.")
+
+
+def _ensure_user_matches(
+    current_user: AuthenticatedUser,
+    claimed_user_id: Optional[str],
+    field_name: str = "user_id",
+) -> str:
+    if claimed_user_id and not _ids_match(current_user.user_id, claimed_user_id):
+        raise HTTPException(status_code=403, detail=f"Authenticated user is not authorized for this {field_name}.")
+    return parse_uuid_or_none(current_user.user_id) or current_user.user_id
+
+
+def _ensure_consultation_participant(
+    current_user: AuthenticatedUser,
+    doctor_id: Optional[str],
+    patient_id: Optional[str],
+) -> None:
+    if current_user.role == "doctor":
+        if not _ids_match(current_user.user_id, doctor_id):
+            raise HTTPException(status_code=403, detail="Doctors may only act on their own consultations.")
+        return
+    if current_user.role == "patient":
+        if not _ids_match(current_user.user_id, patient_id):
+            raise HTTPException(status_code=403, detail="Patients may only act on their own consultations.")
+        return
+    if not (_ids_match(current_user.user_id, doctor_id) or _ids_match(current_user.user_id, patient_id)):
+        raise HTTPException(status_code=403, detail="Authenticated user is not a participant in this consultation.")
 
 try:
     from clinical_ai import generate_clinical_report_ai, generate_multilingual_chatbot_reply
@@ -63,31 +119,59 @@ except ImportError:
     create_client = None
     Client = None
 
-load_dotenv()
-# Also check backend directory if running from repo root
-backend_env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-if os.path.exists(backend_env_path):
-    load_dotenv(backend_env_path, override=True)
+# ---------- Centralized settings (replaces scattered os.getenv calls) ----------
+try:
+    from config import settings as _settings
+except ImportError:
+    try:
+        from backend.config import settings as _settings
+    except ImportError:
+        _settings = None  # type: ignore
+
+# Bootstrap dotenv as a last-resort fallback for environments where config.py
+# cannot be imported (e.g., running from repo root without PYTHONPATH set).
+if _settings is None:
+    load_dotenv()
+    backend_env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if os.path.exists(backend_env_path):
+        load_dotenv(backend_env_path, override=True)
 
 # ---------- Supabase client ----------
-SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
-SUPABASE_KEY: str = os.getenv("SUPABASE_SERVICE_KEY", "")
+# Service-role key is used exclusively here on the backend.
+# It is never echoed in API responses or logged.
+if _settings is not None:
+    SUPABASE_URL: str = _settings.supabase_url
+    SUPABASE_KEY: str = _settings.supabase_service_key
+    GNANI_API_KEY: str = _settings.gnani_api_key
+    GNANI_STT_URL: str = _settings.gnani_stt_url
+    GNANI_MODEL: str = _settings.gnani_model
+    _cors_origins = _settings.cors_origins_list
+    _supabase_ready = _settings.supabase_configured
+else:
+    SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
+    SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+    GNANI_API_KEY = os.getenv("GNANI_API_KEY", "").strip()
+    GNANI_STT_URL = os.getenv("GNANI_STT_URL", "wss://api.vachana.ai/stt/v3/stream").strip()
+    GNANI_MODEL = os.getenv("GNANI_MODEL", "prisma-v3.0").strip()
+    _cors_origins = [os.getenv("CORS_ORIGINS", "http://localhost:3000")]
+    _supabase_ready = (
+        SUPABASE_URL.lower().startswith("https://")
+        and "supabase.co" in SUPABASE_URL.lower()
+        and "your-project-id" not in SUPABASE_URL.lower()
+        and len(SUPABASE_KEY) > 20
+        and not SUPABASE_KEY.lower().startswith(("your_", "your-"))
+    )
 
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (create_client and SUPABASE_URL and SUPABASE_KEY) else None
-
-# ---------- Gnani Prisma STT Configuration ----------
-GNANI_API_KEY: str = os.getenv("GNANI_API_KEY", "").strip()
-GNANI_STT_URL: str = os.getenv("GNANI_STT_URL", "wss://api.vachana.ai/stt/v3/stream").strip()
-GNANI_MODEL: str = os.getenv("GNANI_MODEL", "prisma-v3.0").strip()
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (create_client and _supabase_ready) else None
 
 SUPPORTED_LANGUAGES = {"en-IN", "hi-IN", "mr-IN"}
 
 # ---------- FastAPI app ----------
-app = FastAPI(title="Mediq API", version="0.1.0")
+app = FastAPI(title="AarogyaNote API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],  # Next.js dev server
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -151,12 +235,18 @@ class SaveTranscriptRequest(BaseModel):
 
 
 @app.post("/consultations/transcripts")
-def save_consultation_transcript(payload: SaveTranscriptRequest):
+def save_consultation_transcript(
+    payload: SaveTranscriptRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Persist completed consultation transcript into Supabase transcriptions table.
     Ensures idempotency / duplicate prevention by checking if a transcript
-    for this room_id already exists.
+    for this room_id already exists. Walk-in consultations are recorded without
+    assigning a doctor ID as patient ID.
     """
+    _ensure_consultation_participant(current_user, payload.doctor_id, payload.patient_id)
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
 
@@ -165,15 +255,26 @@ def save_consultation_transcript(payload: SaveTranscriptRequest):
 
     try:
         now_iso = datetime.now(timezone.utc).isoformat()
+        safe_doc_id = require_uuid(payload.doctor_id, "doctor_id")
+        safe_pat_id = parse_uuid_or_none(payload.patient_id)
 
-        # Check for existing transcript to prevent duplicates
-        existing = (
+        if safe_pat_id and safe_pat_id == safe_doc_id:
+            raise HTTPException(
+                status_code=422,
+                detail="patient_id cannot be the same as doctor_id.",
+            )
+
+        is_walkin = safe_pat_id is None
+
+        # Check for existing transcript owned by this doctor and room
+        existing_query = (
             supabase.table("transcriptions")
-            .select("id, transcript, named_entities")
-            .eq("doctor_id", payload.doctor_id)
-            .eq("patient_id", payload.patient_id)
-            .execute()
+            .select("id, transcript, named_entities, patient_id")
+            .eq("doctor_id", safe_doc_id)
         )
+        if safe_pat_id:
+            existing_query = existing_query.eq("patient_id", safe_pat_id)
+        existing = existing_query.execute()
 
         existing_record = None
         if existing and existing.data:
@@ -188,6 +289,8 @@ def save_consultation_transcript(payload: SaveTranscriptRequest):
             if len(payload.transcript) >= len(existing_record.get("transcript") or ""):
                 supabase.table("transcriptions").update({
                     "transcript": payload.transcript,
+                    "edited_transcript": payload.transcript.strip(),
+                    "room_id": payload.room_id,
                     "duration": payload.duration,
                     "updated_at": now_iso
                 }).eq("id", existing_record["id"]).execute()
@@ -198,47 +301,44 @@ def save_consultation_transcript(payload: SaveTranscriptRequest):
                 "message": "Existing transcript updated"
             }
 
-        safe_doc_id = normalize_uuid(payload.doctor_id, "doc")
-        safe_pat_id = normalize_uuid(payload.patient_id, "pat")
-        named_entities = {"room_id": payload.room_id}
-        if payload.patient_id != safe_pat_id:
-            named_entities["raw_patient_id"] = payload.patient_id
+        named_entities: Dict[str, Any] = {
+            "room_id": payload.room_id,
+            "walkin": is_walkin,
+        }
+        if is_walkin and payload.patient_id:
+            named_entities["walkin_patient_ref"] = payload.patient_id
 
-        # Otherwise, insert new transcript row
+        cleaned_transcript = payload.transcript.strip()
         try:
             res = supabase.table("transcriptions").insert({
                 "doctor_id": safe_doc_id,
                 "patient_id": safe_pat_id,
-                "transcript": payload.transcript.strip(),
+                "room_id": payload.room_id,
+                "transcript": cleaned_transcript,
+                "original_transcript": cleaned_transcript,
                 "duration": payload.duration,
                 "named_entities": named_entities,
+                "is_walkin": is_walkin,
                 "created_at": now_iso,
                 "updated_at": now_iso
             }).execute()
         except Exception as insert_err:
-            print(f"Fallback transcription insert: {insert_err}")
-            # If foreign key violation on patient_id, fallback to doctor_id for storage
-            res = supabase.table("transcriptions").insert({
-                "doctor_id": safe_doc_id,
-                "patient_id": safe_doc_id,
-                "transcript": payload.transcript.strip(),
-                "duration": payload.duration,
-                "named_entities": named_entities,
-                "created_at": now_iso,
-                "updated_at": now_iso
-            }).execute()
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unable to persist consultation transcript without a valid patient association: {insert_err}",
+            )
 
-        # Update call status in video_calls, or insert if voice-only consultation
+        # Update call status in video_calls, or insert if registered patient voice-only consultation
         try:
             vc_res = supabase.table("video_calls").update({
                 "status": "ended",
                 "ended_at": now_iso
             }).or_(f"room_id.eq.{payload.room_id},room_id.like.%{payload.room_id}%").execute()
 
-            if not vc_res.data:
+            if (not vc_res or not vc_res.data) and safe_pat_id:
                 supabase.table("video_calls").insert({
-                    "doctor_id": payload.doctor_id,
-                    "patient_id": payload.patient_id,
+                    "doctor_id": safe_doc_id,
+                    "patient_id": safe_pat_id,
                     "room_id": payload.room_id,
                     "status": "ended",
                     "created_at": now_iso,
@@ -248,19 +348,31 @@ def save_consultation_transcript(payload: SaveTranscriptRequest):
             print(f"Error ensuring video_calls record: {e}")
 
         inserted_id = res.data[0]["id"] if (res and res.data) else None
-        return {"status": "created", "id": inserted_id}
+        return {"status": "created", "id": inserted_id, "walkin": is_walkin}
 
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error persisting transcript: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/consultations/transcripts")
-def get_consultation_transcripts(user_id: str, role: str = "patient"):
+def get_consultation_transcripts(
+    user_id: str,
+    role: str = "patient",
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Fetch consultation transcripts for an authorized participant (doctor or patient).
     Uses service key client to ensure reliable access for both roles.
     """
+    if role not in {"doctor", "patient"}:
+        raise HTTPException(status_code=400, detail="Invalid role filter.")
+    if current_user.role and role != current_user.role:
+        raise HTTPException(status_code=403, detail="Role does not match authenticated account.")
+    verified_user_id = _ensure_user_matches(current_user, user_id, "user_id")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
 
@@ -269,11 +381,13 @@ def get_consultation_transcripts(user_id: str, role: str = "patient"):
         res = (
             supabase.table("transcriptions")
             .select("*")
-            .eq(id_column, user_id)
+            .eq(id_column, verified_user_id)
             .order("created_at", desc=True)
             .execute()
         )
         return res.data or []
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error fetching transcripts: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -300,11 +414,18 @@ class CancelConsultationRequestPayload(BaseModel):
 
 
 @app.post("/consultations/requests")
-def create_consultation_request_endpoint(payload: CreateConsultationRequestPayload):
+def create_consultation_request_endpoint(
+    payload: CreateConsultationRequestPayload,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Creates a new consultation request in consultation_requests and video_calls using service role.
     Bypasses client RLS issues while enforcing patient-doctor mapping and unique pending constraints.
     """
+    if current_user.role and current_user.role != "patient":
+        raise HTTPException(status_code=403, detail="Only patients can initiate consultation requests.")
+    verified_pat_id = _ensure_user_matches(current_user, payload.patient_id, "patient_id")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
     
@@ -312,8 +433,8 @@ def create_consultation_request_endpoint(payload: CreateConsultationRequestPaylo
     if payload.urgency == "urgent" and not clean_reason.startswith("[URGENT]"):
         clean_reason = f"[URGENT] {clean_reason}"
 
-    safe_patient_id = normalize_uuid(payload.patient_id, "pat")
-    safe_doctor_id = normalize_uuid(payload.doctor_id, "doc")
+    safe_patient_id = require_uuid(verified_pat_id, "patient_id")
+    safe_doctor_id = require_uuid(payload.doctor_id, "doctor_id")
     unique_room_id = payload.room_id or f"room_{int(datetime.now(timezone.utc).timestamp()*1000)}_{uuid.uuid4().hex[:5]}"
     now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -396,12 +517,20 @@ def create_consultation_request_endpoint(payload: CreateConsultationRequestPaylo
 def get_consultation_requests_endpoint(
     doctor_id: Optional[str] = None,
     patient_id: Optional[str] = None,
-    status: str = "pending"
+    status: str = "pending",
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     """
     Retrieves consultation requests by doctor_id or patient_id.
     Merges consultation_requests and video_calls records seamlessly.
     """
+    if not doctor_id and not patient_id:
+        raise HTTPException(status_code=403, detail="Must scope consultation request query to authenticated user.")
+    if doctor_id and not _ids_match(current_user.user_id, doctor_id):
+        raise HTTPException(status_code=403, detail="Not authorized to view another doctor's consultation requests.")
+    if patient_id and not _ids_match(current_user.user_id, patient_id):
+        raise HTTPException(status_code=403, detail="Not authorized to view another patient's consultation requests.")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
     
@@ -412,10 +541,10 @@ def get_consultation_requests_endpoint(
     try:
         query = supabase.table("consultation_requests").select("*")
         if doctor_id:
-            safe_doc_id = normalize_uuid(doctor_id, "doc")
+            safe_doc_id = require_uuid(current_user.user_id, "doctor_id")
             query = query.eq("doctor_id", safe_doc_id)
         if patient_id:
-            safe_pat_id = normalize_uuid(patient_id, "pat")
+            safe_pat_id = require_uuid(current_user.user_id, "patient_id")
             query = query.eq("patient_id", safe_pat_id)
         if status:
             query = query.eq("status", status)
@@ -434,10 +563,10 @@ def get_consultation_requests_endpoint(
     try:
         vc_query = supabase.table("video_calls").select("*")
         if doctor_id:
-            safe_doc_id = normalize_uuid(doctor_id, "doc")
+            safe_doc_id = require_uuid(current_user.user_id, "doctor_id")
             vc_query = vc_query.eq("doctor_id", safe_doc_id)
         if patient_id:
-            safe_pat_id = normalize_uuid(patient_id, "pat")
+            safe_pat_id = require_uuid(current_user.user_id, "patient_id")
             vc_query = vc_query.eq("patient_id", safe_pat_id)
         if status:
             vc_query = vc_query.eq("status", status)
@@ -481,11 +610,18 @@ def get_consultation_requests_endpoint(
 
 
 @app.post("/consultations/requests/{request_id}/respond")
-def respond_consultation_request_endpoint(request_id: str, payload: RespondConsultationRequestPayload):
+def respond_consultation_request_endpoint(
+    request_id: str,
+    payload: RespondConsultationRequestPayload,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Accepts or rejects an incoming consultation request.
     Atomically updates status in both consultation_requests and video_calls.
     """
+    _ensure_doctor_role(current_user)
+    verified_doc_id = require_uuid(_ensure_user_matches(current_user, payload.doctor_id, "doctor_id"), "doctor_id")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
     
@@ -493,24 +629,39 @@ def respond_consultation_request_endpoint(request_id: str, payload: RespondConsu
     now_iso = datetime.now(timezone.utc).isoformat()
     updated = False
     final_room_id = ""
+    cr_res = None
 
     try:
-        # Update consultation_requests
+        # Verify ownership if consultation_requests row exists
+        existing_cr = (
+            supabase.table("consultation_requests")
+            .select("id, doctor_id")
+            .eq("id", request_id)
+            .limit(1)
+            .execute()
+        )
+        if existing_cr.data and not _ids_match(existing_cr.data[0].get("doctor_id"), verified_doc_id):
+            raise HTTPException(status_code=403, detail="Not authorized to respond to another doctor's consultation request.")
+
+        # Update consultation_requests scoped by doctor_id
         cr_res = (
             supabase.table("consultation_requests")
             .update({"status": new_status, "updated_at": now_iso})
             .eq("id", request_id)
+            .eq("doctor_id", verified_doc_id)
             .execute()
         )
         if cr_res.data and len(cr_res.data) > 0:
             updated = True
             final_room_id = cr_res.data[0].get("room_id", "")
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error updating consultation_requests: {e}")
 
     try:
-        # Update video_calls
-        query = supabase.table("video_calls").update({"status": new_status})
+        # Update video_calls scoped by doctor_id
+        query = supabase.table("video_calls").update({"status": new_status}).eq("doctor_id", verified_doc_id)
         if final_room_id:
             vc_res = query.or_(f"id.eq.{request_id},room_id.like.%{final_room_id}%").execute()
         else:
@@ -529,13 +680,13 @@ def respond_consultation_request_endpoint(request_id: str, payload: RespondConsu
         else:
             # If no row existed in video_calls, insert one to guarantee room verification
             room_to_save = final_room_id or f"room_{request_id}"
-            pat_id = cr_res.data[0].get("patient_id") if (cr_res.data and len(cr_res.data) > 0) else None
-            p_name = cr_res.data[0].get("patient_name", "Patient") if (cr_res.data and len(cr_res.data) > 0) else "Patient"
-            reason_text = cr_res.data[0].get("reason", "General Medical Consultation") if (cr_res.data and len(cr_res.data) > 0) else "General Medical Consultation"
+            pat_id = cr_res.data[0].get("patient_id") if (cr_res and cr_res.data and len(cr_res.data) > 0) else None
+            p_name = cr_res.data[0].get("patient_name", "Patient") if (cr_res and cr_res.data and len(cr_res.data) > 0) else "Patient"
+            reason_text = cr_res.data[0].get("reason", "General Medical Consultation") if (cr_res and cr_res.data and len(cr_res.data) > 0) else "General Medical Consultation"
             if pat_id:
                 vc_room_payload = json.dumps({"room": room_to_save, "reason": reason_text, "patient_name": p_name})
                 supabase.table("video_calls").insert({
-                    "doctor_id": normalize_uuid(payload.doctor_id, "doc"),
+                    "doctor_id": verified_doc_id,
                     "patient_id": pat_id,
                     "room_id": vc_room_payload,
                     "status": new_status
@@ -543,6 +694,8 @@ def respond_consultation_request_endpoint(request_id: str, payload: RespondConsu
             if not final_room_id:
                 final_room_id = room_to_save
             updated = True
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error updating video_calls: {e}")
 
@@ -557,18 +710,20 @@ def respond_consultation_request_endpoint(request_id: str, payload: RespondConsu
 def verify_consultation_room_endpoint(
     room_id: str,
     user_id: Optional[str] = None,
-    patient_id: Optional[str] = None
+    patient_id: Optional[str] = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     """
-    Verifies that a consultation room exists and the user is an authorized participant.
+    Verifies that a consultation room exists and the authenticated user is a participant.
     Uses Supabase service role key to reliably query across consultation_requests and video_calls.
     """
+    verified_uid = require_uuid(_ensure_user_matches(current_user, user_id, "user_id"), "user_id")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
 
     clean_room = room_id.strip()
     stripped_id = clean_room.replace("room_", "") if clean_room.startswith("room_") else clean_room
-    safe_user_id = normalize_uuid(user_id, "doc") if user_id else None
 
     # 1. Check video_calls table
     try:
@@ -585,12 +740,11 @@ def verify_consultation_room_endpoint(
             c_doc = call.get("doctor_id")
             c_pat = call.get("patient_id")
 
-            # Check authorization if user_id provided
-            if safe_user_id and c_doc != safe_user_id and c_pat != safe_user_id and user_id != c_doc and user_id != c_pat:
-                if not c_doc:
-                    supabase.table("video_calls").update({"doctor_id": safe_user_id}).eq("id", call.get("id")).execute()
+            if not (_ids_match(c_doc, verified_uid) or _ids_match(c_pat, verified_uid)):
+                if not c_doc and current_user.role == "doctor":
+                    supabase.table("video_calls").update({"doctor_id": verified_uid}).eq("id", call.get("id")).execute()
                 else:
-                    return {"authorized": False, "error": "Unauthorized participant for this room."}
+                    raise HTTPException(status_code=403, detail="Unauthorized participant for this room.")
 
             p_name = "Patient"
             r_reason = "General Medical Consultation"
@@ -606,13 +760,15 @@ def verify_consultation_room_endpoint(
             return {
                 "authorized": True,
                 "call_id": call.get("id"),
-                "doctor_id": call.get("doctor_id") or user_id,
+                "doctor_id": call.get("doctor_id") or verified_uid,
                 "patient_id": call.get("patient_id"),
                 "doctor_name": "Doctor",
                 "patient_name": p_name,
                 "reason": r_reason,
                 "status": call.get("status", "accepted")
             }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error querying video_calls in verify: {e}")
 
@@ -631,32 +787,34 @@ def verify_consultation_room_endpoint(
             c_doc = req.get("doctor_id")
             c_pat = req.get("patient_id")
 
-            if safe_user_id and c_doc != safe_user_id and c_pat != safe_user_id and user_id != c_doc and user_id != c_pat:
-                if not c_doc:
-                    supabase.table("consultation_requests").update({"doctor_id": safe_user_id}).eq("id", req.get("id")).execute()
+            if not (_ids_match(c_doc, verified_uid) or _ids_match(c_pat, verified_uid)):
+                if not c_doc and current_user.role == "doctor":
+                    supabase.table("consultation_requests").update({"doctor_id": verified_uid}).eq("id", req.get("id")).execute()
                 else:
-                    return {"authorized": False, "error": "Unauthorized participant for this room."}
+                    raise HTTPException(status_code=403, detail="Unauthorized participant for this room.")
 
             return {
                 "authorized": True,
                 "call_id": req.get("id"),
-                "doctor_id": req.get("doctor_id") or user_id,
+                "doctor_id": req.get("doctor_id") or verified_uid,
                 "patient_id": req.get("patient_id"),
                 "doctor_name": "Doctor",
                 "patient_name": req.get("patient_name") or "Patient",
                 "reason": req.get("reason") or "General Consultation",
                 "status": req.get("status", "accepted")
             }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error querying consultation_requests in verify: {e}")
 
-    # 3. If patient_id provided and doctor is joining, auto-authorize and create video_calls session
-    if patient_id and user_id:
+    # 3. If patient_id provided and authenticated doctor is joining, auto-authorize and create video_calls session
+    if patient_id and current_user.role != "patient":
         try:
-            safe_pat_id = normalize_uuid(patient_id, "pat")
+            safe_pat_id = require_uuid(patient_id, "patient_id")
             ins_res = supabase.table("video_calls").insert({
                 "room_id": clean_room,
-                "doctor_id": safe_user_id,
+                "doctor_id": verified_uid,
                 "patient_id": safe_pat_id,
                 "status": "accepted"
             }).execute()
@@ -664,13 +822,15 @@ def verify_consultation_room_endpoint(
             return {
                 "authorized": True,
                 "call_id": call_id,
-                "doctor_id": user_id,
-                "patient_id": patient_id,
+                "doctor_id": verified_uid,
+                "patient_id": safe_pat_id,
                 "doctor_name": "Doctor",
                 "patient_name": "Patient",
                 "reason": "General Medical Consultation",
                 "status": "accepted"
             }
+        except HTTPException:
+            raise
         except Exception as e:
             print(f"Error auto-provisioning room in verify: {e}")
 
@@ -678,10 +838,16 @@ def verify_consultation_room_endpoint(
 
 
 @app.post("/consultations/requests/{request_id}/cancel")
-def cancel_consultation_request_endpoint(request_id: str, payload: CancelConsultationRequestPayload):
+def cancel_consultation_request_endpoint(
+    request_id: str,
+    payload: CancelConsultationRequestPayload,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Cancels a pending consultation request from patient.
     """
+    verified_pat_id = require_uuid(_ensure_user_matches(current_user, payload.patient_id, "patient_id"), "patient_id")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
     
@@ -689,15 +855,28 @@ def cancel_consultation_request_endpoint(request_id: str, payload: CancelConsult
     updated = False
 
     try:
+        existing_cr = (
+            supabase.table("consultation_requests")
+            .select("id, patient_id")
+            .eq("id", request_id)
+            .limit(1)
+            .execute()
+        )
+        if existing_cr.data and not _ids_match(existing_cr.data[0].get("patient_id"), verified_pat_id):
+            raise HTTPException(status_code=403, detail="Not authorized to cancel another patient's consultation request.")
+
         cr_res = (
             supabase.table("consultation_requests")
             .update({"status": "cancelled", "updated_at": now_iso})
             .eq("id", request_id)
+            .eq("patient_id", verified_pat_id)
             .eq("status", "pending")
             .execute()
         )
         if cr_res.data and len(cr_res.data) > 0:
             updated = True
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error cancelling consultation_requests: {e}")
 
@@ -706,6 +885,7 @@ def cancel_consultation_request_endpoint(request_id: str, payload: CancelConsult
             supabase.table("video_calls")
             .update({"status": "cancelled"})
             .eq("id", request_id)
+            .eq("patient_id", verified_pat_id)
             .eq("status", "pending")
             .execute()
         )
@@ -760,7 +940,10 @@ class ApproveReportRequest(BaseModel):
 
 
 @app.post("/consultations/generate-report")
-async def generate_clinical_report_endpoint(payload: GenerateReportRequest):
+async def generate_clinical_report_endpoint(
+    payload: GenerateReportRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Phase 4: AI Clinical Documentation Generator.
     Processes saved Gnani AI transcript and generates structured clinical documentation (Draft):
@@ -772,44 +955,62 @@ async def generate_clinical_report_endpoint(payload: GenerateReportRequest):
     - Treatment Plan
     Grounded strictly in the transcript without hallucinations.
     """
+    _ensure_doctor_role(current_user)
+    verified_doc_id = require_uuid(_ensure_user_matches(current_user, payload.doctor_id, "doctor_id"), "doctor_id")
+    safe_rep_pat_id = parse_uuid_or_none(payload.patient_id)
+    if safe_rep_pat_id and safe_rep_pat_id == verified_doc_id:
+        raise HTTPException(status_code=422, detail="patient_id cannot be the same as doctor_id.")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
 
     raw_transcript = payload.transcript or ""
 
-    # If transcript not passed directly in payload, fetch from transcriptions table
+    # If transcript not passed directly in payload, fetch from transcriptions table owned by this doctor
     if not raw_transcript.strip():
         try:
+            res = None
             if payload.transcript_id:
-                res = supabase.table("transcriptions").select("id, transcript, named_entities, room_id").eq("id", payload.transcript_id).execute()
-            elif payload.room_id:
-                res = supabase.table("transcriptions").select("id, transcript, named_entities, room_id").eq("room_id", payload.room_id).execute()
-                if not (res.data and len(res.data) > 0):
-                    safe_doc = normalize_uuid(payload.doctor_id, "doc")
-                    safe_pat = normalize_uuid(payload.patient_id, "pat")
-                    res = (
-                        supabase.table("transcriptions")
-                        .select("id, transcript, named_entities, room_id")
-                        .or_(f"patient_id.eq.{safe_pat},doctor_id.eq.{safe_doc}")
-                        .order("created_at", desc=True)
-                        .limit(3)
-                        .execute()
-                    )
-            else:
-                safe_doc = normalize_uuid(payload.doctor_id, "doc")
-                safe_pat = normalize_uuid(payload.patient_id, "pat")
                 res = (
                     supabase.table("transcriptions")
-                    .select("id, transcript, named_entities, room_id")
-                    .or_(f"patient_id.eq.{safe_pat},doctor_id.eq.{safe_doc}")
-                    .order("created_at", desc=True)
-                    .limit(3)
+                    .select("id, transcript, named_entities, room_id, doctor_id")
+                    .eq("id", payload.transcript_id)
                     .execute()
                 )
+                if res.data and len(res.data) > 0 and not _ids_match(res.data[0].get("doctor_id"), verified_doc_id):
+                    raise HTTPException(status_code=403, detail="Not authorized to access another doctor's transcript.")
+            elif payload.room_id:
+                res = (
+                    supabase.table("transcriptions")
+                    .select("id, transcript, named_entities, room_id, doctor_id")
+                    .eq("room_id", payload.room_id)
+                    .eq("doctor_id", verified_doc_id)
+                    .execute()
+                )
+                if not (res.data and len(res.data) > 0):
+                    doc_query = (
+                        supabase.table("transcriptions")
+                        .select("id, transcript, named_entities, room_id, doctor_id")
+                        .eq("doctor_id", verified_doc_id)
+                    )
+                    if safe_rep_pat_id:
+                        doc_query = doc_query.eq("patient_id", safe_rep_pat_id)
+                    res = doc_query.order("created_at", desc=True).limit(3).execute()
+            else:
+                doc_query = (
+                    supabase.table("transcriptions")
+                    .select("id, transcript, named_entities, room_id, doctor_id")
+                    .eq("doctor_id", verified_doc_id)
+                )
+                if safe_rep_pat_id:
+                    doc_query = doc_query.eq("patient_id", safe_rep_pat_id)
+                res = doc_query.order("created_at", desc=True).limit(3).execute()
 
-            if res.data and len(res.data) > 0:
+            if res and res.data and len(res.data) > 0:
                 raw_transcript = res.data[0].get("transcript") or ""
                 payload.transcript_id = res.data[0].get("id")
+        except HTTPException:
+            raise
         except Exception as e:
             print(f"[Generate Report] Error retrieving transcript from db: {e}")
 
@@ -826,8 +1027,10 @@ async def generate_clinical_report_endpoint(payload: GenerateReportRequest):
             payload.doctor_name or "Doctor"
         )
         report["status"] = "draft"
-        report["doctor_id"] = payload.doctor_id
-        report["patient_id"] = payload.patient_id
+        report["doctor_id"] = verified_doc_id
+        report["patient_id"] = safe_rep_pat_id
+        if safe_rep_pat_id is None and payload.patient_id:
+            report["walkin_patient_ref"] = payload.patient_id
         report["room_id"] = payload.room_id or ""
         report["transcription_id"] = payload.transcript_id or ""
 
@@ -837,16 +1040,14 @@ async def generate_clinical_report_endpoint(payload: GenerateReportRequest):
         # Save draft into patient_details
         created_report_id = None
         try:
-            safe_rep_doc_id = normalize_uuid(payload.doctor_id, "doc")
-            safe_rep_pat_id = normalize_uuid(payload.patient_id, "pat")
-
             # 1. Try insert with extended columns
             draft_payload = {
                 "patient_id": safe_rep_pat_id,
-                "doctor_id": safe_rep_doc_id,
+                "doctor_id": verified_doc_id,
                 "room_id": payload.room_id,
                 "transcription_id": payload.transcript_id,
                 "summary": report.get("summary", ""),
+                "ai_generated_content": report,
                 "structured_diagnosis": report,
                 "status": "draft",
                 "consultation_date": now_iso,
@@ -860,7 +1061,7 @@ async def generate_clinical_report_endpoint(payload: GenerateReportRequest):
             # 2. Fall back to base columns if extended columns not present
             try:
                 base_payload = {
-                    "patient_id": payload.patient_id,
+                    "patient_id": safe_rep_pat_id,
                     "summary": report.get("summary", ""),
                     "structured_diagnosis": report,
                     "consultation_date": now_iso,
@@ -873,13 +1074,13 @@ async def generate_clinical_report_endpoint(payload: GenerateReportRequest):
             except Exception as ins_err:
                 print(f"[Generate Report] Warning saving draft to patient_details: {ins_err}")
 
-        # Link draft to transcriptions table
+        # Link draft to transcriptions table (scoped to doctor ownership)
         if payload.transcript_id:
             try:
                 supabase.table("transcriptions").update({
                     "icd_codes": report.get("icd_10_codes"),
                     "updated_at": now_iso,
-                }).eq("id", payload.transcript_id).execute()
+                }).eq("id", payload.transcript_id).eq("doctor_id", verified_doc_id).execute()
             except Exception:
                 pass
 
@@ -890,18 +1091,29 @@ async def generate_clinical_report_endpoint(payload: GenerateReportRequest):
             "report": report
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[Generate Report] AI Generation error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/consultations/approve-report")
-def approve_clinical_report_endpoint(payload: ApproveReportRequest):
+def approve_clinical_report_endpoint(
+    payload: ApproveReportRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Phase 4: Doctor Review & Sign-Off.
     Transitions an AI-generated draft report into a finalized, approved clinical record.
     Persists to patient_details, transcriptions (icd_codes), and patients longitudinal summary.
     """
+    _ensure_doctor_role(current_user)
+    verified_doc_id = require_uuid(_ensure_user_matches(current_user, payload.doctor_id, "doctor_id"), "doctor_id")
+    safe_pat_id = parse_uuid_or_none(payload.patient_id)
+    if safe_pat_id and safe_pat_id == verified_doc_id:
+        raise HTTPException(status_code=422, detail="patient_id cannot be the same as doctor_id.")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
 
@@ -909,8 +1121,8 @@ def approve_clinical_report_endpoint(payload: ApproveReportRequest):
 
     full_approved_doc = {
         "status": "approved",
-        "doctor_id": payload.doctor_id,
-        "patient_id": payload.patient_id,
+        "doctor_id": verified_doc_id,
+        "patient_id": safe_pat_id,
         "doctor_name": payload.doctor_name,
         "patient_name": payload.patient_name,
         "room_id": payload.room_id,
@@ -934,13 +1146,36 @@ def approve_clinical_report_endpoint(payload: ApproveReportRequest):
         "differential_diagnoses": payload.differential_diagnoses or [],
         "consultation_outcome": payload.consultation_outcome or "",
         "source_disclosure": payload.source_disclosure or "",
-        "clinic_name": payload.clinic_name or "DiagnoAssist Telehealth & Hospital Clinical Services",
+        "clinic_name": payload.clinic_name or "AarogyaNote Telehealth & Clinical Services",
         "document_title": payload.document_title or "ELECTRONIC MEDICAL RECORD (EMR) — CLINICAL ENCOUNTER SUMMARY",
         "document_id": payload.document_id or f"EMR-{payload.room_id or 'REC'}",
-        "encounter_type": payload.encounter_type or "Synchronous Telehealth Video Consultation",
+        "encounter_type": payload.encounter_type or "Voice-First Clinical Consultation",
     }
+    if safe_pat_id is None and payload.patient_id:
+        full_approved_doc["walkin_patient_ref"] = payload.patient_id
 
     report_id = payload.report_id
+
+    # Verify report ownership before modifying existing record
+    if report_id and not report_id.startswith("draft_"):
+        try:
+            existing_report = (
+                supabase.table("patient_details")
+                .select("id, doctor_id, structured_diagnosis")
+                .eq("id", report_id)
+                .limit(1)
+                .execute()
+            )
+            if existing_report.data and len(existing_report.data) > 0:
+                row = existing_report.data[0]
+                sd = row.get("structured_diagnosis") or {}
+                existing_doc_id = row.get("doctor_id") or sd.get("doctor_id")
+                if existing_doc_id and not _ids_match(existing_doc_id, verified_doc_id):
+                    raise HTTPException(status_code=403, detail="Not authorized to approve another doctor's clinical report.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
 
     # 1. Update / Insert into patient_details
     try:
@@ -950,8 +1185,12 @@ def approve_clinical_report_endpoint(payload: ApproveReportRequest):
                 upd = (
                     supabase.table("patient_details")
                     .update({
+                        "status": "approved",
                         "summary": payload.summary,
                         "structured_diagnosis": full_approved_doc,
+                        "approved_content": full_approved_doc,
+                        "approved_by": verified_doc_id,
+                        "approved_at": now_iso,
                         "consultation_date": now_iso,
                         "updated_at": now_iso,
                     })
@@ -967,12 +1206,15 @@ def approve_clinical_report_endpoint(payload: ApproveReportRequest):
             # Insert approved record
             try:
                 ins = supabase.table("patient_details").insert({
-                    "patient_id": payload.patient_id,
-                    "doctor_id": payload.doctor_id,
+                    "patient_id": safe_pat_id,
+                    "doctor_id": verified_doc_id,
                     "room_id": payload.room_id,
                     "transcription_id": payload.transcription_id,
                     "summary": payload.summary,
                     "structured_diagnosis": full_approved_doc,
+                    "approved_content": full_approved_doc,
+                    "approved_by": verified_doc_id,
+                    "approved_at": now_iso,
                     "status": "approved",
                     "consultation_date": now_iso,
                     "created_at": now_iso,
@@ -983,7 +1225,7 @@ def approve_clinical_report_endpoint(payload: ApproveReportRequest):
             except Exception:
                 # Fallback to base schema
                 ins = supabase.table("patient_details").insert({
-                    "patient_id": payload.patient_id,
+                    "patient_id": safe_pat_id,
                     "summary": payload.summary,
                     "structured_diagnosis": full_approved_doc,
                     "consultation_date": now_iso,
@@ -992,36 +1234,57 @@ def approve_clinical_report_endpoint(payload: ApproveReportRequest):
                 }).execute()
                 if ins.data and len(ins.data) > 0:
                     report_id = ins.data[0]["id"]
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[Approve Report] Error updating patient_details: {e}")
 
-    # 2. Update transcriptions with approved ICD-10 codes & metadata
+    # 1b. Record immutable clinician sign-off audit entry in consultation_approvals
+    if report_id and not str(report_id).startswith("draft_"):
+        try:
+            supabase.table("consultation_approvals").insert({
+                "clinical_report_id": report_id,
+                "transcription_id": payload.transcription_id,
+                "doctor_id": verified_doc_id,
+                "patient_id": safe_pat_id,
+                "approval_status": "approved",
+                "attestation_confirmed": True,
+                "clinician_notes": payload.doctor_notes or "",
+                "approved_snapshot": full_approved_doc,
+                "approved_at": now_iso,
+                "created_at": now_iso,
+            }).execute()
+        except Exception:
+            pass
+
+    # 2. Update transcriptions with approved ICD-10 codes & metadata (scoped to doctor_id)
     try:
         t_query = supabase.table("transcriptions").update({
             "icd_codes": payload.icd_10_codes,
             "updated_at": now_iso,
-        })
+        }).eq("doctor_id", verified_doc_id)
         if payload.transcription_id:
             t_query.eq("id", payload.transcription_id).execute()
-        elif payload.room_id:
-            t_query.eq("doctor_id", payload.doctor_id).eq("patient_id", payload.patient_id).execute()
+        elif payload.room_id and safe_pat_id:
+            t_query.eq("patient_id", safe_pat_id).execute()
     except Exception as te:
         print(f"[Approve Report] Warning updating transcriptions: {te}")
 
-    # 3. Update patients table longitudinal summary if present
-    try:
-        supabase.table("patients").update({
-            "summary": payload.summary,
-            "structured_diagnosis": {
-                "latest_soap": payload.soap,
-                "diagnoses": payload.diagnosis_suggestions,
-                "treatment_plan": payload.treatment_plan,
-                "approved_at": now_iso,
-            },
-            "updated_at": now_iso,
-        }).eq("user_profile_id", payload.patient_id).execute()
-    except Exception:
-        pass
+    # 3. Update patients table longitudinal summary if registered patient exists
+    if safe_pat_id:
+        try:
+            supabase.table("patients").update({
+                "summary": payload.summary,
+                "structured_diagnosis": {
+                    "latest_soap": payload.soap,
+                    "diagnoses": payload.diagnosis_suggestions,
+                    "treatment_plan": payload.treatment_plan,
+                    "approved_at": now_iso,
+                },
+                "updated_at": now_iso,
+            }).eq("user_profile_id", safe_pat_id).execute()
+        except Exception:
+            pass
 
     return {
         "status": "approved",
@@ -1035,13 +1298,20 @@ def approve_clinical_report_endpoint(payload: ApproveReportRequest):
 def get_consultation_reports(
     user_id: str,
     role: str = "doctor",
-    room_id: Optional[str] = None
+    room_id: Optional[str] = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     """
-    Phase 4: Fetch clinical reports for a user.
-    - Doctors can view drafts and approved reports.
-    - Patients can only view finalized/approved reports.
+    Phase 4: Fetch clinical reports for an authenticated user.
+    - Doctors can view their own drafts and approved reports.
+    - Patients can only view their own finalized/approved reports.
     """
+    if role not in {"doctor", "patient"}:
+        raise HTTPException(status_code=400, detail="Invalid role filter.")
+    if current_user.role and role != current_user.role:
+        raise HTTPException(status_code=403, detail="Role does not match authenticated account.")
+    verified_uid = _ensure_user_matches(current_user, user_id, "user_id")
+
     if not supabase:
         raise HTTPException(status_code=500, detail="Database client not initialized.")
 
@@ -1049,7 +1319,7 @@ def get_consultation_reports(
         # Fetch from patient_details
         query = supabase.table("patient_details").select("*")
         if role == "patient":
-            query = query.eq("patient_id", user_id)
+            query = query.eq("patient_id", verified_uid)
         query = query.order("created_at", desc=True)
 
         res = query.execute()
@@ -1061,22 +1331,25 @@ def get_consultation_reports(
             # Verify status and role permissions
             row_status = sd.get("status") or row.get("status") or "approved"
             row_doctor_id = sd.get("doctor_id") or row.get("doctor_id")
+            row_patient_id = row.get("patient_id") or sd.get("patient_id")
             row_room_id = sd.get("room_id") or row.get("room_id")
 
-            # Doctor access check: if filtering for doctor, ensure doctor_id matches
-            if role == "doctor" and row_doctor_id and row_doctor_id != user_id:
+            # Strict ownership isolation per role
+            if role == "doctor" and not _ids_match(row_doctor_id, verified_uid):
                 continue
 
-            # Patient access check: patients only see approved reports
-            if role == "patient" and row_status != "approved":
-                continue
+            if role == "patient":
+                if not _ids_match(row_patient_id, verified_uid):
+                    continue
+                if row_status != "approved":
+                    continue
 
             if room_id and row_room_id and row_room_id != room_id:
                 continue
 
             results.append({
                 "id": row.get("id"),
-                "patient_id": row.get("patient_id"),
+                "patient_id": row_patient_id,
                 "doctor_id": row_doctor_id,
                 "doctor_name": sd.get("doctor_name"),
                 "patient_name": sd.get("patient_name"),
@@ -1102,13 +1375,15 @@ def get_consultation_reports(
                 "differential_diagnoses": sd.get("differential_diagnoses", []),
                 "consultation_outcome": sd.get("consultation_outcome", ""),
                 "source_disclosure": sd.get("source_disclosure", ""),
-                "clinic_name": sd.get("clinic_name", "DiagnoAssist Telehealth & Hospital Clinical Services"),
+                "clinic_name": sd.get("clinic_name", "AarogyaNote Telehealth & Clinical Services"),
                 "document_title": sd.get("document_title", "ELECTRONIC MEDICAL RECORD (EMR) — CLINICAL ENCOUNTER SUMMARY"),
                 "document_id": sd.get("document_id", f"EMR-{row_room_id or row.get('id')}"),
-                "encounter_type": sd.get("encounter_type", "Synchronous Telehealth Video Consultation"),
+                "encounter_type": sd.get("encounter_type", "Voice-First Clinical Consultation"),
             })
 
         return results
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error fetching clinical reports: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -1180,7 +1455,10 @@ def detect_language_endpoint(payload: DetectLanguageRequest):
 
 
 @app.post("/multilingual/translate")
-async def translate_text_endpoint(payload: TranslateTextRequest):
+async def translate_text_endpoint(
+    payload: TranslateTextRequest,
+    _current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """Translates arbitrary clinical/dialogue text using Gnani AI Vachana NMT."""
     if not translate_text_gnani:
         raise HTTPException(status_code=500, detail="Translation service not initialized.")
@@ -1201,7 +1479,10 @@ async def translate_text_endpoint(payload: TranslateTextRequest):
 
 
 @app.post("/multilingual/translate-transcript")
-async def translate_transcript_endpoint(payload: TranslateTranscriptRequest):
+async def translate_transcript_endpoint(
+    payload: TranslateTranscriptRequest,
+    _current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Translates an entire consultation speech transcript line-by-line,
     preserving speaker attribution, timestamps, and order.
@@ -1266,11 +1547,14 @@ async def translate_transcript_endpoint(payload: TranslateTranscriptRequest):
 
 
 @app.post("/multilingual/translate-report")
-async def translate_report_endpoint(payload: TranslateReportRequest):
+async def translate_report_endpoint(
+    payload: TranslateReportRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Translates a full structured clinical EMR report into the target Indian language.
     Strict medical safety:
-      - Patients can ONLY access translations of approved reports.
+      - Patients can ONLY access translations of approved reports belonging to them.
       - Preserves numerical values, ICD-10 codes, and medication dosages.
       - Never overwrites the original report; attaches translation metadata.
     """
@@ -1281,9 +1565,19 @@ async def translate_report_endpoint(payload: TranslateReportRequest):
     if not report:
         raise HTTPException(status_code=400, detail="Report payload is required.")
 
-    # Access control: Patients cannot access draft report translations
-    if payload.role == "patient" and report.get("status") != "approved":
-        raise HTTPException(status_code=403, detail="Patients may only access translations of approved clinical reports.")
+    effective_role = current_user.role or payload.role or "patient"
+    if payload.user_id and not _ids_match(current_user.user_id, payload.user_id):
+        raise HTTPException(status_code=403, detail="Not authorized to translate another user's report.")
+
+    report_doc_id = report.get("doctor_id")
+    report_pat_id = report.get("patient_id")
+    if effective_role == "patient":
+        if report_pat_id and not _ids_match(report_pat_id, current_user.user_id):
+            raise HTTPException(status_code=403, detail="Patients may only access translations of their own reports.")
+        if report.get("status") != "approved":
+            raise HTTPException(status_code=403, detail="Patients may only access translations of approved clinical reports.")
+    elif effective_role == "doctor" and report_doc_id and not _ids_match(report_doc_id, current_user.user_id):
+        raise HTTPException(status_code=403, detail="Doctors may only translate clinical reports they authored.")
 
     tgt = normalize_lang_code(payload.target_language)
     report_id = payload.report_id or report.get("id") or report.get("document_id")
@@ -1344,7 +1638,10 @@ async def translate_report_endpoint(payload: TranslateReportRequest):
 
 
 @app.post("/multilingual/tts")
-async def tts_speech_endpoint(payload: TTSRequest):
+async def tts_speech_endpoint(
+    payload: TTSRequest,
+    _current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """Synthesizes Indian language speech from text using Gnani Timbre TTS."""
     if not synthesize_speech_gnani:
         raise HTTPException(status_code=500, detail="TTS service not initialized.")
@@ -1360,12 +1657,18 @@ async def tts_speech_endpoint(payload: TTSRequest):
 
 
 @app.post("/consultations/chatbot")
-async def clinical_chatbot_endpoint(payload: ChatbotRequest):
+async def clinical_chatbot_endpoint(
+    payload: ChatbotRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Multilingual AI Medical Chatbot endpoint.
     Retrieves grounded clinical concepts from ICD-10 knowledge base,
     enforces emergency red-flag screening, and returns answers in the user's language.
     """
+    if payload.patient_id and current_user.role == "patient" and not _ids_match(current_user.user_id, payload.patient_id):
+        raise HTTPException(status_code=403, detail="Patients may only query their own clinical context.")
+
     if not generate_multilingual_chatbot_reply:
         raise HTTPException(status_code=500, detail="Chatbot AI engine not initialized.")
     try:
@@ -1387,8 +1690,11 @@ async def transcribe_audio(websocket: WebSocket, lang: str = "en-IN"):
     Proxies 16kHz PCM audio stream from frontend to Gnani AI Prisma STT.
     Supports languages: en-IN, hi-IN, mr-IN.
     """
-    await websocket.accept()
-    print(f"WebSocket client connected with language: {lang}")
+    user = await authenticate_websocket(websocket)
+    if user is None:
+        return
+
+    print(f"WebSocket client authenticated for language: {lang}")
 
     selected_lang = lang if lang in SUPPORTED_LANGUAGES else "en-IN"
 
