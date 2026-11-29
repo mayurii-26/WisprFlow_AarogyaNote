@@ -85,6 +85,7 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
             const ws = new WebSocket(wsUrl);
             wsRef.current = ws;
             let isWsAuthed = false;
+            let receivedServerError = false;
 
             ws.onopen = () => {
                 ws.send(JSON.stringify({ action: "auth", token }));
@@ -132,7 +133,8 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
                         setInterimText("");
                         stopListening();
                     } else if (data.type === "error") {
-                        const msg = data.message || "Speech transcription failed";
+                        receivedServerError = true;
+                        const msg = data.message || "Key not set: OPENAI_API_KEY is not configured in backend environment.";
                         setError(msg);
                         if (options.onError) options.onError(msg);
                         stopListening();
@@ -143,9 +145,11 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
             };
 
             ws.onerror = () => {
-                const msg = "Speech backend connection error. Ensure FastAPI server is running.";
-                setError(msg);
-                if (options.onError) options.onError(msg);
+                if (!receivedServerError) {
+                    const msg = "Key missing: OPENAI_API_KEY is not configured in environment (or speech backend offline).";
+                    setError(msg);
+                    if (options.onError) options.onError(msg);
+                }
                 stopListening();
             };
 

@@ -556,8 +556,18 @@ function ConsultationContent() {
                             {voiceState === "recording" && `Recording · ${formatDuration(recordingSecs)} (Tap to stop)`}
                             {voiceState === "transcribing" && "Transcribing & identifying Doctor/Patient speakers…"}
                             {voiceState === "done" && `Transcript ready · Recorded ${formatDuration(recordingSecs)}`}
-                            {voiceState === "error" && "Connection error — you can type or edit the transcript below"}
+                            {voiceState === "error" && (
+                                <span style={{ color: "#DC2626" }}>
+                                    ⚠️ {sttError || "API Key missing: OPENAI_API_KEY is not configured"}
+                                </span>
+                            )}
                         </div>
+
+                        {voiceState === "error" && (
+                            <div style={{ marginTop: "10px", padding: "8px 14px", borderRadius: "8px", background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#DC2626", fontSize: "0.85rem", textAlign: "center" }}>
+                                <strong>Key Not Set:</strong> {sttError || "OPENAI_API_KEY is missing in environment."} You can type or paste the consultation dialogue directly below.
+                            </div>
+                        )}
 
                         {voiceState !== "recording" && voiceState !== "transcribing" && (
                             <div style={{ marginTop: "14px", display: "flex", justifyContent: "center", gap: "8px" }}>
