@@ -172,11 +172,11 @@ function LoginFormContent() {
         setSuccess("");
         const demoUser = {
             id: "64d5d2e6-91ec-48ed-944a-1b61e3e60adc",
-            email: "dr.chinmay@aarogyanote.in",
+            email: "evaluator@aarogyanote.in",
             user_metadata: {
                 role: "doctor",
-                full_name: "Dr. Chinmay",
-                name: "Dr. Chinmay",
+                full_name: "Dr. Evaluator",
+                name: "Dr. Evaluator",
             },
             app_metadata: { provider: "email", role: "doctor" },
             aud: "authenticated",
@@ -186,14 +186,13 @@ function LoginFormContent() {
         try {
             if (typeof window !== "undefined") {
                 localStorage.setItem("an_demo_user", JSON.stringify(demoUser));
+                document.cookie = "an_demo_user=true; path=/; max-age=86400; SameSite=Lax";
             }
             await refreshSession();
             setSuccess("Demo access verified! Opening Doctor Workspace…");
-            router.replace("/doctor/dashboard");
-            router.refresh();
+            window.location.href = "/doctor/dashboard";
         } catch (err: any) {
             setError(err?.message || "Failed to launch demo mode.");
-        } finally {
             setLoading(false);
         }
     }
@@ -329,7 +328,7 @@ function LoginFormContent() {
                             marginBottom: "16px",
                         }}
                     >
-                        ⚡ 1-Click Demo Login (Dr. Chinmay)
+                        ⚡ 1-Click Demo Login (Dr. Evaluator)
                     </button>
 
                     <p className="auth-switch">

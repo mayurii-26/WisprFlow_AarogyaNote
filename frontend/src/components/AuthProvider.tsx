@@ -153,6 +153,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         if (typeof window !== "undefined") {
             try {
                 localStorage.removeItem("an_demo_user");
+                document.cookie = "an_demo_user=; path=/; max-age=0; SameSite=Lax";
             } catch {}
         }
 

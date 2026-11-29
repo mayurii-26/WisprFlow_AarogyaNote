@@ -35,14 +35,15 @@ export async function middleware(request: NextRequest) {
         }
     );
 
+    const hasDemoCookie = request.cookies.get("an_demo_user")?.value === "true";
     const { data: { user } } = await supabase.auth.getUser();
 
     // Not logged in → send to login
-    if (pathname.startsWith("/doctor") && !user) {
+    if (pathname.startsWith("/doctor") && !user && !hasDemoCookie) {
         return NextResponse.redirect(new URL("/login", request.url));
     }
 
-    if (user) {
+    if (user || hasDemoCookie) {
         // Logged-in user visiting /login or /signup → send to doctor dashboard
         if (pathname === "/login" || pathname === "/signup") {
             return NextResponse.redirect(new URL("/doctor/dashboard", request.url));
