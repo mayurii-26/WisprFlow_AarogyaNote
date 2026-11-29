@@ -12,9 +12,12 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(new URL("/doctor/dashboard", request.url));
     }
 
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fjzmfxzudhshztwspiwe.supabase.co";
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable__5AquYspheivwTU2YahMOA_ZBE_TbCl";
+
     const supabase = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        supabaseUrl,
+        supabaseAnonKey,
         {
             cookies: {
                 get(name: string) {

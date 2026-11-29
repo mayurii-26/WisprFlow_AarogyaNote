@@ -36,18 +36,16 @@ function LoginFormContent() {
         const verifiedParam = searchParams.get("verified");
         const resetParam = searchParams.get("reset");
 
-        queueMicrotask(() => {
-            if (errParam) {
-                const mapped = mapCallbackQueryError(errParam);
-                if (mapped) {
-                    setError(mapped.message);
-                }
-            } else if (verifiedParam === "1") {
-                setSuccess("Email verified successfully! Sign in below to continue.");
-            } else if (resetParam === "success") {
-                setSuccess("Your password has been updated. Sign in with your new password.");
+        if (errParam) {
+            const mapped = mapCallbackQueryError(errParam);
+            if (mapped) {
+                setError(mapped.message);
             }
-        });
+        } else if (verifiedParam === "1") {
+            setSuccess("Email verified successfully! Sign in below to continue.");
+        } else if (resetParam === "success") {
+            setSuccess("Your password has been updated. Sign in with your new password.");
+        }
     }, [searchParams]);
 
     useEffect(() => {
