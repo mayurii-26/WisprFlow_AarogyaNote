@@ -1938,7 +1938,7 @@ async def transcribe_audio(websocket: WebSocket, lang: str = "en-IN"):
     if not openai_key:
         await websocket.send_json({
             "type": "error",
-            "message": "OPENAI_API_KEY is not configured in backend/.env"
+            "message": "OPENAI_API_KEY is not set. Add OPENAI_API_KEY to your environment to enable real-time speech transcription."
         })
         await websocket.close(code=1008)
         return

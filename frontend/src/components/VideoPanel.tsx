@@ -554,7 +554,8 @@ export default function VideoPanel({
                         }
                     } else if (data.type === "error") {
                         console.warn("[Gnani STT] Server error:", data.message);
-                        setSttStatusText("STT Error");
+                        setSttStatusText(data.message || "STT Error: Key not set");
+                        setErrorMessage(data.message || "Speech-to-Text API key is not configured in environment.");
                     }
                 } catch (parseErr) {
                     console.error("[Gnani STT] Error parsing WS event:", parseErr);
