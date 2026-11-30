@@ -425,12 +425,6 @@ WisprFlow_AarogyaNote/
 
 ---
 
-## 16. Contributors & Acknowledgements
-
-Developed collaboratively by:
-- **Mayuri Agrawal** ([@mayurii-26](https://github.com/mayurii-26)) — Consultation workflow, live transcription synchronization, and structured EMR integration.
-- **Chinmay Ghag** ([@chinmay56](https://github.com/chinmay56)) — OpenAI Whisper & GPT diarization pipeline, clinical AI & ICD-10 extraction, doctor-isolated patient registry, evaluator demo auth, Docker deployment, and project documentation.
-
 ### Acknowledgements
 - **OpenAI** — Whisper-1 speech recognition, GPT speaker diarization, and structured clinical reasoning.
 - **Supabase** — PostgreSQL with Row Level Security (RLS), authentication, and Realtime channels.
