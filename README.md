@@ -1,510 +1,470 @@
-# DiagnoAssist — AI-Powered Multilingual Healthcare Platform
+# AarogyaNote — AI-Powered Clinical Documentation & Multilingual Telehealth Workspace
 
-[![Gnani AI](https://img.shields.io/badge/Powered%20By-Gnani%20AI%20Prisma%20STT-0D9488?style=for-the-badge)](https://www.gnani.ai/)
+[![Live Deployment](https://img.shields.io/badge/Live%20App-aarogyanote.vercel.app-0F766E?style=for-the-badge&logo=vercel&logoColor=white)](https://aarogyanote.vercel.app)
 [![Next.js](https://img.shields.io/badge/Next.js-16.1.6-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Supabase](https://img.shields.io/badge/Supabase-Database%20%26%20Realtime-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
-[![WebRTC](https://img.shields.io/badge/WebRTC-Peer--to--Peer%20Video-333333?style=for-the-badge&logo=webrtc&logoColor=white)](https://webrtc.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-Auth%20%26%20RLS%20PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
+[![OpenAI Whisper](https://img.shields.io/badge/Speech%20AI-Whisper%20%2B%20GPT%20Diarization-412991?style=for-the-badge&logo=openai&logoColor=white)](https://openai.com/)
+[![Gnani AI](https://img.shields.io/badge/Multilingual-Gnani%20Vachana%20%26%20Timbre-0D9488?style=for-the-badge)](https://www.gnani.ai/)
+
+> **Live Deployment:** **https://aarogyanote.vercel.app**
 
 ---
 
 ## Table of Contents
+
 - [1. Project Overview](#1-project-overview)
-- [2. Problem Statement](#2-problem-statement)
-- [3. Our Solution](#3-our-solution)
-- [4. Key Features](#4-key-features)
-- [5. System Architecture](#5-system-architecture)
-- [6. Technology Stack](#6-technology-stack)
-- [7. Gnani AI Integration](#7-gnani-ai-integration)
-- [8. Application Workflow](#8-application-workflow)
-- [9. EMR Generation Workflow](#9-emr-generation-workflow)
-- [10. Multilingual Accessibility & Social Impact](#10-multilingual-accessibility--social-impact)
-- [11. Installation & Setup](#11-installation--setup)
-- [12. Environment Variables](#12-environment-variables)
-- [13. Running the Application](#13-running-the-application)
+- [2. Core Capabilities & Clinical Workflow](#2-core-capabilities--clinical-workflow)
+- [3. System Architecture](#3-system-architecture)
+- [4. Technology Stack](#4-technology-stack)
+- [5. Authentication, Security & Role Isolation](#5-authentication-security--role-isolation)
+- [6. Speech-to-Text, Clinical AI & Multilingual Engine](#6-speech-to-text-clinical-ai--multilingual-engine)
+- [7. Frontend Routes & Pages](#7-frontend-routes--pages)
+- [8. Backend API & WebSocket Endpoints](#8-backend-api--websocket-endpoints)
+- [9. Database Schema & Migrations (Supabase)](#9-database-schema--migrations-supabase)
+- [10. Environment Variables & API Keys](#10-environment-variables--api-keys)
+- [11. Installation & Local Setup](#11-installation--local-setup)
+- [12. Docker Deployment](#12-docker-deployment)
+- [13. Verification & Testing](#13-verification--testing)
 - [14. Project Directory Structure](#14-project-directory-structure)
-- [15. Verification & Testing Suite](#15-verification--testing-suite)
-- [16. Future Scope](#16-future-scope)
-- [17. Contributors & Team Contributions](#17-contributors--team-contributions)
-- [18. Acknowledgements](#18-acknowledgements)
+- [15. Additional Documentation & Guides](#15-additional-documentation--guides)
+- [16. Contributors & Acknowledgements](#16-contributors--acknowledgements)
 
 ---
 
 ## 1. Project Overview
 
-**DiagnoAssist** is an intelligent teleconsultation and automated clinical documentation platform developed for the **Gnani AI Challenge**.
+**AarogyaNote** is a full-stack, AI-assisted clinical documentation and multilingual telehealth platform built for doctors, Primary Health Centres (PHCs), and outpatient clinics across India. (It builds upon and supersedes the earlier *DiagnoAssist* prototype with a dedicated doctor-first workspace, production Supabase auth/RLS isolation, OpenAI Whisper + GPT speaker diarization, Docker containerization, and a redesigned clinical UI.)
 
-It connects patients and doctors via **real-time WebRTC video consultations** while **Gnani AI Prisma Speech-to-Text (STT v3)** transcribes the encounter in real time. Following the call, DiagnoAssist synthesizes a structured, hospital-grade **16-section Electronic Medical Record (EMR)** with **ICD-10 clinical diagnostic codes**.
+During live consultations or in-clinic visits, AarogyaNote captures clinician–patient speech over WebSockets (`16 kHz` mono PCM), produces alternating **`[Doctor]` / `[Patient]`** diarized transcripts, generates a structured **16-section Electronic Medical Record (EMR)** with **WHO ICD-10 diagnostic codes**, enforces physician review and sign-off (`draft` → `approved`), and translates approved clinical records and chatbot guidance across **10 Indian languages** with natural voice playback.
 
-Finalized records and consultation transcripts are translated into **10 Indian languages** via **Gnani AI Vachana Translation**, and an AI healthcare chatbot with **Gnani AI Timbre Text-to-Speech (TTS)** voice output provides spoken medical guidance for patients in their native language.
-
+```text
+[ Live Clinic / WebRTC Consultation ]
+                 │
+    16 kHz Mono 16-bit PCM Audio
+                 ▼
+[ FastAPI WebSocket (/ws/transcribe) ]
+                 │
+   OpenAI Whisper-1 + GPT Diarization
+                 ▼
+[ Alternating [Doctor] / [Patient] Transcript ]
+                 │
+  Hybrid Clinical AI (OpenAI / Gemini / Groq / Rule-Based NLP)
+                 ▼
+[ 16-Section Standardized EMR + ICD-10 Coding ]
+                 │
+   Physician Sign-Off (draft -> approved)
+                 ▼
+[ Gnani Vachana 10-Language NMT + Timbre TTS + Printable PDF ]
 ```
-       [ Live WebRTC Teleconsultation ]
-                     │
-         Two-Way Audio (16 kHz PCM)
-                     ▼
-   [ Gnani AI Prisma Speech-to-Text (v3) ]
-                     │
-       Real-Time Diarized Transcript
-                     ▼
-    [ Clinical AI & ICD-10 Coding Engine ]
-                     │
-      16-Section Hospital-Grade EMR
-                     ▼
-    [ Gnani AI Vachana 10-Language Translation ]
-                     │
-  [ Vernacular EMR Reports & Voice AI Chatbot ]
-```
 
 ---
 
-## 2. Problem Statement
+## 2. Core Capabilities & Clinical Workflow
 
-Healthcare delivery in India faces four core challenges:
-1. **Language Barriers**: Over 70% of rural patients communicate in regional languages, while clinical records are almost exclusively in English.
-2. **Clinician Burnout**: Doctors spend up to 40% of consultation time manually typing notes into EHRs instead of examining patients.
-3. **Lost Clinical Information**: Patients forget up to 80% of verbal clinical advice immediately following consultations.
-4. **Rural Healthcare Inequity**: Remote populations struggle with access to medical specialists and cannot understand complex, untranslated medical summaries.
+### 1. Doctor-Isolated Patient Registry
+- Doctors manage their own clinic-registered and walk-in patients under `/doctor/patients` and `/doctor/patients/[id]`.
+- Strict doctor isolation: backend (`GET /patients`, `POST /patients/register`, `DELETE /patients/{id}`) and PostgreSQL RLS policies ensure clinicians only view and manage patients linked to their `primary_doctor_id` or treated encounters.
+- Supports duplicate-safe patient selection, local fallback caching scoped per doctor ID, and full longitudinal encounter timelines.
 
----
+### 2. Guided 3-Step Clinical Consultation Workspace (`/doctor/consultation`)
+1. **Select or Register Patient**: Search existing clinic patients or register a walk-in patient inline.
+2. **Record / Live Transcribe**: Stream `16 kHz` PCM audio from the browser via Web Audio API (`useGnaniVoice`) or conduct live WebRTC peer-to-peer video consultations (`VideoPanel`) with Supabase Realtime signaling (`room-signaling:<room_id>`). Supports `en-IN` (English), `hi-IN` (Hindi), and `mr-IN` (Marathi) language hints.
+3. **Generate, Review & Sign EMR**: Synthesize a structured 16-section clinical report, inspect AI-suggested diagnoses vs. clinician edits inside `ClinicalReportModal`, digitally sign & approve (`POST /consultations/approve-report`), and export print/PDF summaries (`PrintableEMRDocument`).
 
-## 3. Our Solution
+### 3. Standardized 16-Section EMR Structure
+- **Encounter Metadata & Disclosure**: Document ID, encounter type, timestamps, physician authentication, AI disclosure.
+- **Clinical Narrative**: Chief Complaint, History of Present Illness (HPI), Past Medical/Surgical/Medication/Allergy History, 7-System Review of Systems (ROS), Vital Signs, Physical Examination, Assessment & Working Impression.
+- **Structured Charting**: SOAP Notes (**S**ubjective, **O**bjective, **A**ssessment, **P**lan), Tabulated Symptoms Profile, Differential Diagnoses, WHO/MoHFW **ICD-10 Codes** with verbatim evidence, Treatment Plan (medications, investigations, lifestyle advice, follow-up, emergency red flags), and Consultation Outcome.
 
-DiagnoAssist transforms natural spoken consultations into permanent, structured, and accessible medical intelligence:
-- **Ambient Speech AI**: Hands-free real-time consultation transcription powered by **Gnani AI Prisma STT**.
-- **Automated Hospital-Grade EMRs**: Generates standardized 16-section clinical records with SOAP notes, vitals, and structured prescriptions.
-- **ICD-10 Diagnostic Codification**: Automatically maps symptoms and diagnoses to WHO / MoHFW ICD-10 codes with verbatim evidence.
-- **Physician-in-the-Loop Sign-Off**: Clinicians review, edit, and digitally authenticate drafts before they become permanent records.
-- **10-Language Vernacular Access**: Patients receive authenticated clinical records translated into their native language, complete with voice playback.
-
----
-
-## 4. Key Features
-
-### 1. Teleconsultation Suite
-- **Doctor Discovery & Live Presence**: Real-time indicators showing available practitioners online.
-- **Consultation Requests**: Structured symptom intake form with real-time doctor chime alerts (`D5` to `A5` chord).
-- **WebRTC Peer-to-Peer Calls**: Low-latency HD video and two-way audio with serverless signaling via Supabase Realtime Channels.
-
-### 2. Ambient Speech Intelligence
-- **Gnani AI Prisma STT (v3)**: 16 kHz mono 16-bit PCM streaming over secure WebSockets with low-latency Voice Activity Detection (VAD).
-- **Speaker Attribution**: Live consultation feed distinguishing between `[Doctor]` and `[Patient]` with timestamps on both screens.
-- **Indian Dialect Resilience**: Built-in accuracy across Indian accents in English (`en-IN`), Hindi (`hi-IN`), and Marathi (`mr-IN`).
-- **Consultation History**: Automatic archiving of complete consultation dialogue into PostgreSQL.
-
-### 3. Automated Clinical Documentation & EMR
-- **16-Section Standardized EMR**: Chief Complaint, HPI, Review of Systems, Vitals, Physical Exam, SOAP notes, and Treatment Plans.
-- **ICD-10 Diagnostic Mapping**: Automatically pairs symptoms with standardized WHO ICD-10 codes (e.g., `G43.9` Migraine, `R51.9` Headache).
-- **Dual-Mode Clinical AI**: Cloud LLM acceleration (Gemini 1.5 Flash / Groq / OpenAI) with seamless fallback to built-in `diagnoassist-clinical-nlp-v3`.
-- **Physician Sign-Off**: One-click authentication locks the EMR, applies a digital timestamp, and updates status from `draft` to `approved`.
-
-### 4. Multilingual Accessibility & Voice AI
-- **10-Language Translation**: Full EMR and transcript translation across 10 Indian languages via **Gnani Vachana Translation**.
-- **Preserved Medical Codes**: International codes (`G43`, `500mg`, `1-0-1`) remain intact while clinical narratives are translated.
-- **Print & PDF Export**: Pixel-perfect print-ready document renderer (`@media print`) for downloading authenticated EMRs.
-- **Voice Healthcare Chatbot**: 24/7 patient assistant with speech input via Gnani STT and natural speech output via **Gnani Timbre TTS (v2.5)**.
+### 4. Multilingual Accessibility & Voice AI Assistant
+- **10 Supported Languages**: English (`en`), Hindi (`hi`), Marathi (`mr`), Tamil (`ta`), Telugu (`te`), Bengali (`bn`), Gujarati (`gu`), Kannada (`kn`), Malayalam (`ml`), and Punjabi (`pa`).
+- **Clinical Record & Transcript Translation**: Translates narrative EMR fields and dialogue lines via **Gnani AI Vachana Translation** while preserving ICD-10 codes, dosages (`500mg`, `1-0-1`), and speaker labels, with caching in `public.clinical_translations`.
+- **Voice-Enabled Multilingual Chatbot (`MultilingualChatbot`)**: Answers patient/record queries grounded in Supabase history (`patient_details`, `consultation_requests`, `transcriptions`, `prescriptions`), screens red-flag emergencies first, and speaks responses aloud in 24 kHz WAV audio via **Gnani AI Timbre TTS (`timbre-v2.5`)**.
 
 ---
 
-## 5. System Architecture
+## 3. System Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Client["Frontend Layer (Next.js 16 / React 19)"]
-        UI["Patient & Doctor Portals"]
-        WebRTC_Client["WebRTC Media Engine (Audio/Video)"]
-        Audio_Capture["Web Audio API (16kHz PCM Stream)"]
-        Chatbot_UI["Multilingual Voice Chatbot"]
-        EMR_View["Printable EMR & PDF Engine"]
+    subgraph Client["Frontend (Next.js 16 / React 19 — Vercel)"]
+        Login["/login + 1-Click Demo Evaluator"]
+        DoctorUI["Doctor Workspace (/doctor/*)"]
+        AudioCap["Web Audio API (16 kHz Mono PCM)"]
+        WebRTC["WebRTC Media & VideoPanel"]
+        ChatbotUI["Multilingual Voice Chatbot"]
+        PrintEMR["Printable EMR & PDF Renderer"]
     end
 
-    subgraph Backend["FastAPI Backend Server (Python 3.11)"]
-        API_Gateway["REST & WebSocket Gateway"]
-        WS_Proxy["Gnani STT WebSocket Proxy (/ws/transcribe)"]
-        NLP_Engine["Clinical NLP & ICD-10 Extraction Engine"]
-        Multi_Service["Multilingual Service (Translate & TTS)"]
+    subgraph Backend["FastAPI Backend (Python 3.11)"]
+        Gateway["REST API & Auth Middleware (JWT / JWKS)"]
+        STT_WS["WebSocket STT Handler (/ws/transcribe)"]
+        Whisper["OpenAI Whisper-1 + GPT Diarization"]
+        ClinicalAI["Hybrid Clinical AI & ICD-10 Engine"]
+        MultiSvc["Multilingual Service (Gnani NMT & TTS)"]
     end
 
-    subgraph GnaniAI["Gnani AI Cloud Platform"]
-        Prisma_STT["Gnani Prisma STT v3 (wss://api.vachana.ai/stt/v3/stream)"]
-        Vachana_Trans["Gnani Vachana Translate (api/v1/translate)"]
-        Timbre_TTS["Gnani Timbre TTS v2.5 (api/v1/tts/inference)"]
+    subgraph ExternalAI["External AI Services"]
+        OpenAI["OpenAI API (Whisper-1 / GPT-4o-mini)"]
+        Gemini["Google Gemini 1.5 Flash (Fallback)"]
+        Groq["Groq Llama 3.3 70B (Fallback)"]
+        Gnani["Gnani AI (Vachana Translate & Timbre TTS)"]
     end
 
-    subgraph Database["Supabase Cloud Infrastructure"]
-        PG_DB[("PostgreSQL Database (RLS Enforced)")]
-        RT_Signaling["Supabase Realtime (WebRTC Signaling Channels)"]
-        Auth_Service["Supabase Auth (JWT & Roles)"]
+    subgraph Supabase["Supabase Infrastructure"]
+        Auth["Supabase Auth (Email/Password & JWT)"]
+        Postgres[("PostgreSQL (12 Tables + RLS)")]
+        Realtime["Supabase Realtime (WebRTC Signaling)"]
     end
 
-    %% Communication Flows
-    UI <-->|"REST API"| API_Gateway
-    Audio_Capture <-->|"16kHz PCM"| WS_Proxy
-    WS_Proxy <-->|"Secure WebSocket"| Prisma_STT
-    WebRTC_Client <-->|"P2P Audio/Video"| WebRTC_Client
-    WebRTC_Client <-->|"Signaling Broadcast"| RT_Signaling
-    
-    API_Gateway --> NLP_Engine
-    API_Gateway --> Multi_Service
-    Multi_Service <-->|"Translation API"| Vachana_Trans
-    Multi_Service <-->|"TTS API"| Timbre_TTS
-    
-    API_Gateway <-->|"Database Client"| PG_DB
-    UI <-->|"Supabase Client"| PG_DB
-    UI <-->|"Auth Session"| Auth_Service
-```
+    Login --> Auth
+    DoctorUI <-->|"HTTPS REST + Bearer JWT"| Gateway
+    AudioCap <-->|"WS Binary PCM + JSON Auth"| STT_WS
+    STT_WS --> Whisper --> OpenAI
+    WebRTC <-->|"P2P SRTP Audio/Video"| WebRTC
+    WebRTC <-->|"SDP / ICE Signaling"| Realtime
 
-### Communication Flow Matrix
+    Gateway --> ClinicalAI
+    ClinicalAI -.->|"1st"| OpenAI
+    ClinicalAI -.->|"2nd"| Gemini
+    ClinicalAI -.->|"3rd"| Groq
 
-| Source | Destination | Protocol / Transport | Purpose |
-| :--- | :--- | :--- | :--- |
-| **Browser (Client)** | **FastAPI Backend** | `ws://localhost:8000/ws/transcribe` | Streams raw 16kHz 16-bit PCM audio frames |
-| **FastAPI Backend** | **Gnani AI Cloud** | `wss://api.vachana.ai/stt/v3/stream` | Secure upstream STT stream with `x-api-key-id` |
-| **Doctor Browser** | **Patient Browser** | WebRTC (`RTCPeerConnection`) | Peer-to-peer SRTP audio and VP8/H.264 video |
-| **Browser (Client)** | **Supabase Realtime** | WebSocket Broadcast | SDP offer/answer exchanges and live transcript sync |
-| **FastAPI Backend** | **Gnani Vachana API** | `POST api.vachana.ai/api/v1/translate`| Translates clinical text into 10 Indian languages |
-| **FastAPI Backend** | **Gnani Timbre API** | `POST api.vachana.ai/api/v1/tts/inference` | Synthesizes 24kHz WAV speech for chatbot responses |
-| **Clients & Server**| **Supabase Database**| PostgreSQL / REST / RLS | Encrypted records, transcripts, and requests |
-
----
-
-## 6. Technology Stack
-
-- **Frontend**: Next.js 16.1.6 (App Router), React 19.2.3, TypeScript 5.x, Web Audio API, WebRTC (`RTCPeerConnection`), `@supabase/supabase-js`.
-- **Backend**: FastAPI 0.115+, Uvicorn 0.34+, Python 3.11+, WebSockets 12.0+, HTTPX 0.27+, Pydantic v2.
-- **Speech & Voice AI**: 
-  - **Gnani AI Prisma STT v3.0** (`wss://api.vachana.ai/stt/v3/stream`)
-  - **Gnani AI Vachana Translation API** (`https://api.vachana.ai/api/v1/translate`)
-  - **Gnani AI Timbre TTS v2.5** (`https://api.vachana.ai/api/v1/tts/inference`, Nalini voice)
-- **Clinical AI Engine**: Hybrid Cloud LLMs (Gemini 1.5 Flash / Groq / OpenAI) with built-in deterministic `diagnoassist-clinical-nlp-v3`.
-- **Database & Security**: Supabase PostgreSQL with Row Level Security (RLS) policies and Realtime Channels.
-
----
-
-## 7. Gnani AI Integration
-
-```
-       [ Microphones ]
-             │ (16kHz PCM)
-             ▼
-   [ FastAPI Proxy:8000 ]
-             │ (x-api-key-id)
-             ▼
- [ Gnani Prisma STT v3 ] ──(Voice Activity Detection)──► Transcripts ([Doctor] / [Patient])
-             │                                                          │
-             ▼                                                          ▼
- [ Gnani Vachana Translation ] ──(10 Indian Languages)──► Vernacular Clinical EMR
-             │
-             ▼
- [ Gnani Timbre TTS v2.5 ] ──────(24kHz WAV Audio)─────► Voice-Enabled Chatbot
-```
-
-1. **Gnani Prisma STT v3**: Ingests 16kHz mono 16-bit PCM audio via secure WebSocket proxy, emitting low-latency transcripts across English (`en-IN`), Hindi (`hi-IN`), and Marathi (`mr-IN`).
-2. **Gnani Vachana Translation**: Translates complete 16-section EMRs and dialogue across 10 Indian languages (**English, Hindi, Marathi, Tamil, Telugu, Bengali, Gujarati, Kannada, Malayalam, Punjabi**), preserving medical codes with concurrency mutex protection.
-3. **Gnani Timbre TTS v2.5**: Synthesizes 24kHz linear PCM/WAV speech (`timbre-v2.5`, Nalini voice) for natural audio responses in the patient chatbot.
-
----
-
-## 8. Application Workflow
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Patient as Patient
-    participant P_Client as Patient Portal
-    participant RT as Supabase Realtime
-    participant D_Client as Doctor Portal
-    actor Doctor as Doctor
-    participant Backend as FastAPI Backend
-    participant Gnani as Gnani AI Platform
-    participant DB as PostgreSQL (RLS)
-
-    %% Step 1: Request
-    Patient->>P_Client: Select Doctor & Submit Symptoms
-    P_Client->>DB: INSERT consultation_requests (status: 'pending')
-    DB-->>D_Client: Realtime Notification (Audio Chime)
-    Doctor->>D_Client: Review & Accept Request
-    D_Client->>DB: UPDATE consultation_requests (status: 'accepted', room_id: UUID)
-    
-    %% Step 2: WebRTC Call
-    P_Client->>RT: Join Room (room-signaling:UUID)
-    D_Client->>RT: Join Room (room-signaling:UUID)
-    D_Client->>RT: Broadcast Offer (SDP)
-    RT->>P_Client: Deliver Offer
-    P_Client->>RT: Broadcast Answer (SDP)
-    RT->>D_Client: Deliver Answer
-    Note over P_Client,D_Client: P2P Audio/Video Established via WebRTC
-
-    %% Step 3: Speech Transcription
-    P_Client->>Backend: WebSocket Audio Stream (16kHz PCM)
-    D_Client->>Backend: WebSocket Audio Stream (16kHz PCM)
-    Backend->>Gnani: Upstream Audio (wss://api.vachana.ai/stt/v3/stream)
-    Gnani-->>Backend: Finalized Transcripts
-    Backend-->>P_Client: Stream Diarized Text ([Doctor] / [Patient])
-    Backend-->>D_Client: Stream Diarized Text ([Doctor] / [Patient])
-
-    %% Step 4: EMR Generation
-    Doctor->>D_Client: Click "End Consultation"
-    D_Client->>Backend: POST /consultations/generate-report (Transcript)
-    Backend->>Backend: Extract Chief Complaint, HPI, ROS, Vitals, SOAP, ICD-10
-    Backend-->>D_Client: Return Draft EMR (Status: 'draft')
-
-    %% Step 5: Review & Sign-Off
-    Doctor->>D_Client: Review, Edit & Click "Sign & Approve EMR"
-    D_Client->>Backend: POST /consultations/approve-report
-    Backend->>DB: Persist Approved EMR in patient_details (Status: 'approved')
-    
-    %% Step 6: Vernacular Translation
-    Patient->>P_Client: View Approved EMR & Select Language
-    P_Client->>Backend: POST /multilingual/translate-report
-    Backend->>Gnani: Translate Narrative Sections (Vachana API)
-    Gnani-->>Backend: Translated EMR
-    Backend-->>P_Client: Display Vernacular EMR & Enable PDF Export
+    Gateway --> MultiSvc --> Gnani
+    ChatbotUI --> Gateway
+    DoctorUI --> PrintEMR
+    Gateway <-->|"Service Role Client"| Postgres
+    DoctorUI <-->|"Browser SSR Client (RLS)"| Postgres
 ```
 
 ---
 
-## 9. EMR Generation Workflow
+## 4. Technology Stack
 
-```mermaid
-flowchart TD
-    T[Raw Consultation Transcript] --> P[Diarization & Utterance Normalization]
-    P --> C{Clinical Processing Mode}
-    
-    C -->|API Keys Available| LLM[Cloud LLM Acceleration<br>Gemini 1.5 Flash / Groq / OpenAI]
-    C -->|Fallback / Offline| NLP[Built-in Clinical NLP Engine<br>diagnoassist-clinical-nlp-v3]
-    
-    LLM --> JSON[Structured Clinical JSON Output]
-    NLP --> JSON
-    
-    subgraph Structure["16-Section Standardized EMR"]
-        JSON --> S1[1. Chief Complaint & 2. HPI]
-        JSON --> S2[3. Past History & 4. Review of Systems]
-        JSON --> S3[5. Vitals & 6. Physical Exam]
-        JSON --> S4[7. Impression & 8. Structured SOAP Notes]
-        JSON --> S5[9. Symptoms Profile & Severity]
-        JSON --> S6[10. Differential Diagnoses]
-        JSON --> S7[11. ICD-10 Diagnostic Codes]
-        JSON --> S8[12. Treatment Plan: Rx, Labs, Advice]
-        JSON --> S9[13. Emergency Red Flags & Follow-Up]
-    end
-    
-    Structure --> DR[Doctor Review & Verification]
-    DR --> APP[Physician Authentication & Digital Sign-off]
-    APP --> TRAN[Gnani Vachana 10-Language Translation Engine]
-    TRAN --> EXP[Print-Ready PDF Export & Patient Portal Sync]
-```
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | Next.js `16.1.6` (App Router, Turbopack), React `19.2.3`, TypeScript `5.9.3`, `@supabase/ssr`, `@supabase/supabase-js`, Web Audio API, WebRTC (`RTCPeerConnection`) |
+| **Backend** | FastAPI `>=0.115.0`, Uvicorn `>=0.34.0`, Python `3.11+`, Pydantic v2 (`pydantic-settings`), PyJWT (`[crypto]`), HTTPX, WebSockets `>=12.0` |
+| **Speech-to-Text & Diarization** | OpenAI `whisper-1` + GPT (`gpt-4o-mini` / `OPENAI_MODEL`) via `backend/openai_stt.py` (`GNANI_STT_URL` / `prisma-v3.0` retained as optional config) |
+| **Clinical AI & Reasoning** | Cascading Cloud LLM pipeline (**OpenAI** → **Google Gemini** → **Groq**) + deterministic fallback (`diagnoassist-clinical-nlp-v3`) |
+| **Multilingual NMT & TTS** | Gnani AI **Vachana Translation API** (`api/v1/translate`) & **Timbre TTS v2.5** (`api/v1/tts/inference`, voice `Nalini`) |
+| **Database & Auth** | Supabase Auth (Email/Password JWT) + Supabase PostgreSQL (12 RLS-protected tables) + Supabase Realtime |
+| **Deployment & Containers** | Vercel (`https://aarogyanote.vercel.app`), Docker & Docker Compose (`backend/Dockerfile`, `frontend/Dockerfile`), Windows launchers (`run_backend.bat`, `run_frontend.bat`) |
 
-### EMR Clinical Sections
+---
 
-| Section | Description | Key Content Captured |
+## 5. Authentication, Security & Role Isolation
+
+1. **Doctor-First Portal Routing (`frontend/src/middleware.ts` & `frontend/next.config.ts`)**:
+   - Root `/` automatically redirects to `/login` so visitors always land on the authentication screen first.
+   - Legacy `/patient/*` routes redirect to `/doctor/dashboard` (patients are managed as clinic/walk-in records inside the doctor workspace rather than separate portal users).
+   - Unauthenticated requests to `/doctor/*` redirect to `/login`.
+2. **1-Click Evaluator Demo Access**:
+   - `/login` includes a **1-Click Evaluator Demo** option (`Dr. Evaluator` / `evaluator@aarogyanote.in`) that sets `localStorage` (`an_demo_user`) and an `an_demo_user=true` cookie accepted by Next.js middleware, paired with explicit demo token support in `backend/auth.py` so evaluators can test the workspace immediately (and use live transcription/AI features whenever backend API keys are set).
+3. **Supabase Email/Password Auth & Cooldown Protection**:
+   - Signup (`/signup`), Login (`/login`), Forgot Password (`/auth/forgot-password`), Reset Password (`/auth/reset-password`), Role Select (`/auth/role-select`), and PKCE/OTP Callback (`/auth/callback`) with friendly rate-limit/error mapping (`authErrors.ts`) and 60-second resend cooldowns.
+   - Google OAuth buttons were intentionally removed from the login/signup UI to keep native Supabase email/password JWT authentication clean and self-contained.
+4. **Backend JWT & WebSocket Verification (`backend/auth.py`)**:
+   - Verifies Supabase access tokens (`exp`, `sub`, `iss`) using `SUPABASE_JWT_SECRET` (HS256), Supabase JWKS (`/.well-known/jwks.json`), or `/auth/v1/user` fallback introspection.
+   - WebSocket `/ws/transcribe` authenticates via `Authorization: Bearer <token>` header or initial JSON frame `{"action": "auth", "token": "<token>"}` (never leaking tokens in query strings).
+   - Enforces doctor identity checks (`_ensure_doctor_role`, `_ensure_user_matches`) and UUID validation (`require_uuid`) across clinical endpoints.
+
+---
+
+## 6. Speech-to-Text, Clinical AI & Multilingual Engine
+
+### Speech-to-Text Pipeline (`/ws/transcribe` → `backend/openai_stt.py`)
+1. Browser streams raw `16 kHz`, 16-bit, mono PCM chunks over WebSocket (`useGnaniVoice.ts`).
+2. FastAPI buffers frames and sends periodic `{"type": "recording", "bytes_received": ...}` heartbeats.
+3. On `{"action": "stop"}`, PCM bytes are wrapped into WAV in memory, transcribed with **OpenAI Whisper (`whisper-1`)**, and passed to **GPT (`OPENAI_MODEL`, default `gpt-4o-mini`)** with strict chronological alternating Doctor/Patient diarization rules.
+4. If `OPENAI_API_KEY` is missing, `/ws/transcribe` immediately sends an explicit configuration warning frame before closing so the UI can guide the user clearly.
+
+### Clinical AI Priority Cascade (`backend/clinical_ai.py`)
+Both `generate_clinical_report_ai()` and `call_external_llm_chatbot()` evaluate providers in this exact order:
+1. **OpenAI** (`OPENAI_API_KEY`) — model `OPENAI_MODEL` (defaults to `gpt-4o-mini`)
+2. **Google Gemini** (`GEMINI_API_KEY`) — model `gemini-1.5-flash`
+3. **Groq Cloud** (`GROQ_API_KEY`) — model `llama-3.3-70b-versatile`
+4. **Deterministic Clinical NLP Fallback** (`diagnoassist-clinical-nlp-v3`) — multilingual/transliterated regex symptom matching, WHO ICD-10 knowledge base lookup, rule-based medication/investigation generation, and `MULTILINGUAL_CLINICAL_LEXICON` chatbot reasoning.
+
+> **Important Configuration Note:** `clinical_ai.py` and `openai_stt.py` read `OPENAI_MODEL` (default `gpt-4o-mini`) and `OPENAI_BASE_URL` (default `https://api.openai.com/v1`), whereas `backend/.env.example` also lists `OPENAI_CHAT_MODEL` and `OPENAI_EMBEDDING_MODEL`. Set `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`) in `backend/.env` when enabling OpenAI features.
+
+---
+
+## 7. Frontend Routes & Pages
+
+| Route | Purpose |
+| :--- | :--- |
+| `/` | Redirects to `/login` (`next.config.ts` & `app/page.tsx`) |
+| `/login` | Doctor Portal Sign-In, 1-Click Evaluator Demo Login, Resend Verification |
+| `/signup` | Doctor Registration with password validation and verification cooldown |
+| `/auth/callback` | PKCE code & `token_hash` verification callback + `user_profiles` sync |
+| `/auth/forgot-password`, `/auth/reset-password`, `/auth/role-select` | Password recovery and role metadata flows |
+| `/doctor/dashboard` | Clinical overview, patient stats, recent consultations & local session metrics |
+| `/doctor/patients` | Doctor-isolated patient directory with add/search/delete |
+| `/doctor/patients/[id]` | Individual patient longitudinal medical profile & encounter records |
+| `/doctor/consultation` | 3-step live consultation workspace (patient select, Whisper STT / WebRTC, EMR draft) |
+| `/doctor/history` | Archived consultations, transcripts, draft/approved EMR viewer & translator |
+| `/doctor/reports` | Redirects to `/doctor/history` |
+| `/doctor/profile`, `/doctor/settings` | Clinician profile and clinic/workspace preferences |
+| `/patient/*` | Middleware redirects legacy patient portal routes to `/doctor/dashboard` |
+| `/dashboard/*` | Legacy workspace layout routes |
+
+---
+
+## 8. Backend API & WebSocket Endpoints
+
+| Method & Path | Description | Auth Required |
 | :--- | :--- | :--- |
-| **Chief Complaint** | Reason for encounter | Primary symptoms, duration, and patient onset narrative |
-| **HPI** | History of Present Illness | Chronological symptom timeline, pain character, aggravating factors |
-| **Past History** | Medical & surgical background | Pre-existing conditions, past surgeries, current meds, allergies |
-| **Review of Systems**| 7-system clinical review | Constitutional, Neurological, HEENT, Respiratory, CV, GI, Musculoskeletal |
-| **Vital Signs** | Physiological observations | BP, Pulse, Temperature, Respiration, SpO2, and video telemetry |
-| **SOAP Notes** | Hospital charting | **S**ubjective story, **O**bjective observations, **A**ssessment, **P**lan |
-| **Symptoms Profile** | Tabulated symptom table | Symptom name, severity tag (Mild/Moderate/Severe), duration, notes |
-| **Differential Diagnoses**| Diagnostic evaluation | Suspected conditions, confidence ratings, and clinical rationale |
-| **ICD-10 Coding** | Standardized medical billing | Official WHO ICD-10 alphanumeric codes with verbatim evidence |
-| **Treatment Plan** | Therapeutic management | Medications (dosage, route, frequency), diagnostic tests, lifestyle advice |
-| **Emergency Advice** | Patient safety alerts | Red-flag symptoms requiring immediate emergency hospital admission |
+| `GET /` | Service health & metadata (`status: "healthy"`, `docs_url: "/docs"`) | No |
+| `GET /health` | Simple health probe (`{"status": "ok"}`) | No |
+| `POST /auth/login` | Supabase email/password login returning access token | No |
+| `POST /patients/register` | Register walk-in/clinic patient scoped to doctor (`public.patients`) | Doctor JWT |
+| `GET /patients` | List doctor-isolated patients (`primary_doctor_id` / treated) | Doctor JWT |
+| `DELETE /patients/{patient_id}` / `by-name/{patient_name}` | Delete patient record owned by doctor | Doctor JWT |
+| `POST /consultations/transcripts`, `GET /consultations/transcripts` | Save and retrieve consultation transcripts (`is_walkin` safe) | Bearer JWT |
+| `POST /consultations/requests`, `GET /consultations/requests` | Create and list consultation requests | Bearer JWT |
+| `POST /consultations/requests/{request_id}/respond` & `/cancel` | Accept/decline/cancel consultation requests | Bearer JWT |
+| `GET /consultations/rooms/{room_id}/verify` | Verify room participation before WebRTC session | Bearer JWT |
+| `POST /consultations/generate-report` | Generate structured 16-section EMR draft from transcript | Doctor JWT |
+| `POST /consultations/approve-report` | Physician digital sign-off (`draft` → `approved` + `consultation_approvals`) | Doctor JWT |
+| `GET /consultations/reports` | Retrieve EMR reports (drafts restricted to attending doctor) | Bearer JWT |
+| `POST /consultations/chatbot` | Multilingual clinical assistant grounded in Supabase history | Bearer JWT |
+| `GET /multilingual/supported-languages` | List 10 supported Indian languages (`en`–`pa`) | No |
+| `POST /multilingual/detect-language` | Detect Unicode script / language (`hi`/`mr` disambiguation) | Bearer JWT |
+| `POST /multilingual/translate` | Translate arbitrary clinical text via Gnani Vachana | Bearer JWT |
+| `POST /multilingual/translate-transcript` | Line-by-line dialogue translation preserving speaker tags | Bearer JWT |
+| `POST /multilingual/translate-report` | Full 16-section EMR translation + DB cache in `clinical_translations` | Bearer JWT |
+| `POST /multilingual/tts` | Synthesize 24 kHz WAV speech via Gnani Timbre TTS (`timbre-v2.5`) | Bearer JWT |
+| `WS /ws/transcribe?lang=en-IN` | Live PCM audio streaming → OpenAI Whisper + GPT diarization | WS Bearer / JSON Auth |
 
 ---
 
-## 10. Multilingual Accessibility & Social Impact
+## 9. Database Schema & Migrations (Supabase)
 
-```
-                    ┌─────────────────────────┐
-                    │ 1.4 Billion Population  │
-                    │ 22 Official Languages   │
-                    └────────────┬────────────┘
-                                 │
-                   Language & Literacy Divide
-                                 │
-        ┌────────────────────────┴────────────────────────┐
-        ▼                                                 ▼
-[ English Clinical Records ]              [ DiagnoAssist Solution ]
-• 70%+ rural incomprehension             • 10 Indian languages supported
-• Lost verbal advice                     • Real-time speech transcription
-• Medication non-compliance              • Vernacular EMR translation
-• Clinical safety risks                  • Voice-enabled chatbot assistance
-                                         • Downloadable native-script PDFs
-```
+All schema objects, triggers (`on_auth_user_created`), Realtime publications, and Row Level Security (RLS) policies are consolidated in [`supabase/migrations/0000_base_schema.sql`](supabase/migrations/0000_base_schema.sql) across **12 RLS-enabled tables**:
 
-- **Specialist Reach**: Urban doctors can consult rural patients without language barriers.
-- **Medication Compliance**: Translates complex dosages into native scripts (`1-0-1 after meals` $\rightarrow$ `एक गोली सुबह, एक गोली रात को खाने के बाद`).
-- **Permanent Health History**: Teleconsultation records are permanently archived and accessible on any device.
-- **Voice Accessibility**: Patients who struggle to read written text can listen to medical advice spoken aloud via Gnani Timbre TTS.
+- `public.user_profiles`
+- `public.user_presence`
+- `public.patients`
+- `public.consultation_requests`
+- `public.video_calls`
+- `public.call_signals`
+- `public.transcriptions`
+- `public.patient_details`
+- `public.consultation_corrections`
+- `public.consultation_approvals`
+- `public.prescriptions`
+- `public.clinical_translations`
+
+Additional incremental fix migrations included in `supabase/migrations/`:
+- `20261129_fix_is_doctor_and_patients.sql` — Fixes `public.is_doctor()` RLS resolution and patient row consistency.
+- `20261129_fix_user_profiles_rls.sql` — Hardens `user_profiles` RLS policies.
+- `20261130_fix_service_role_grants.sql` — Grants schema/table/default privileges to `service_role`, `authenticated`, and `anon` to resolve `42501` permission errors.
+
+For fresh Supabase provisioning steps, see [`supabase/SETUP_GUIDE.md`](supabase/SETUP_GUIDE.md). For production Custom SMTP / Auth email delivery setup, see [`EMAIL_SETUP_GUIDE.md`](EMAIL_SETUP_GUIDE.md).
 
 ---
 
-## 11. Installation & Setup
+## 10. Environment Variables & API Keys
+
+> **Security Notice:** Never commit real `.env` files, `SUPABASE_SERVICE_KEY`, `SUPABASE_JWT_SECRET`, or third-party API keys to Git. Use `.env.example` templates and set secrets in your hosting provider (Vercel / Render / Docker env).
+
+### Backend (`backend/.env`)
+
+| Variable | Required? | Default / Example | Description |
+| :--- | :--- | :--- | :--- |
+| `SUPABASE_URL` | **Yes** | `https://your-project-id.supabase.co` | Independent AarogyaNote Supabase Project URL |
+| `SUPABASE_SERVICE_KEY` | **Yes** | `your-supabase-service-role-key-here` | Supabase `service_role` key (**backend-only**, bypasses RLS for verified routes) |
+| `SUPABASE_JWT_SECRET` | Optional | `""` | Legacy HS256 JWT secret (optional when using asymmetric JWKS or `/auth/v1/user` verification) |
+| `OPENAI_API_KEY` | **Recommended** | `sk-...` | Enables OpenAI Whisper (`whisper-1`) STT, GPT diarization, and primary Cloud LLM EMR/chatbot |
+| `OPENAI_MODEL` | Optional | `gpt-4o-mini` | OpenAI chat model used by `clinical_ai.py` and `openai_stt.py` |
+| `OPENAI_BASE_URL` | Optional | `https://api.openai.com/v1` | Custom OpenAI-compatible API endpoint |
+| `OPENAI_CHAT_MODEL` | Optional | `""` | Present in `backend/.env.example` template (Python code reads `OPENAI_MODEL`) |
+| `OPENAI_EMBEDDING_MODEL` | Optional | `""` | Present in `backend/.env.example` template |
+| `GEMINI_API_KEY` | Optional | `AIza...` | Secondary Cloud LLM fallback (`gemini-1.5-flash`) for EMR & chatbot |
+| `GROQ_API_KEY` | Optional | `gsk_...` | Tertiary Cloud LLM fallback (`llama-3.3-70b-versatile`) for EMR & chatbot |
+| `GNANI_API_KEY` | **Recommended** | `your-gnani-api-key-here` | Gnani AI key (`X-API-Key-ID`) for Vachana 10-language translation & Timbre TTS |
+| `GNANI_TRANSLATE_URL` | Optional | `https://api.vachana.ai/api/v1/translate` | Gnani Vachana NMT REST endpoint |
+| `GNANI_TTS_URL` | Optional | `https://api.vachana.ai/api/v1/tts/inference` | Gnani Timbre TTS REST endpoint (`timbre-v2.5`) |
+| `GNANI_STT_URL` | Optional | `wss://api.vachana.ai/stt/v3/stream` | Gnani Prisma STT WebSocket URL (legacy/optional config) |
+| `GNANI_MODEL` | Optional | `prisma-v3.0` | Gnani STT model identifier (legacy/optional config) |
+| `CORS_ORIGINS` | **Yes** | `http://localhost:3000,https://aarogyanote.vercel.app` | Comma-separated allowed frontend origins for CORS |
+| `ENVIRONMENT` | Optional | `development` | `development`, `staging`, or `production` (controls dev-only JWT fallbacks) |
+
+### Frontend (`frontend/.env.local` or `frontend/.env` / Vercel)
+
+| Variable | Required? | Default / Example | Description |
+| :--- | :--- | :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | **Yes** | `https://your-project-id.supabase.co` | Public Supabase Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **Yes** | `your-supabase-anon-key-here` | Public Supabase `anon` / publishable key |
+| `NEXT_PUBLIC_API_URL` | **Yes** | `http://localhost:8000` (or deployed backend URL) | FastAPI REST backend base URL |
+| `NEXT_PUBLIC_WS_URL` | **Yes** | `ws://localhost:8000` (or `wss://...`) | FastAPI WebSocket base URL for `/ws/transcribe` |
+| `NEXT_PUBLIC_TURN_URL` | Optional | `turn:your-turn-server:3478` | TURN relay URL for WebRTC calls behind strict NATs |
+| `NEXT_PUBLIC_TURN_USERNAME` | Optional | `""` | TURN authentication username |
+| `NEXT_PUBLIC_TURN_CREDENTIAL` | Optional | `""` | TURN authentication credential |
+
+---
+
+## 11. Installation & Local Setup
 
 ### Prerequisites
-- **Node.js**: `v18.18+` | **Python**: `v3.11+`
-- **Supabase Account**: Active PostgreSQL database
-- **Gnani AI Account**: API Key for Prisma STT, Vachana Translate, and Timbre TTS
+- **Node.js** `20+` (or `v18.18+`) and **npm**
+- **Python** `3.11+`
+- **Supabase** project with `0000_base_schema.sql` (and latest `20261129_*` / `20261130_*` fixes) applied
+- **API Keys**: `OPENAI_API_KEY` (for Whisper STT + GPT diarization + primary Clinical AI) and `GNANI_API_KEY` (for 10-language translation & TTS)
 
-### Quick Setup
-
+### 1. Clone & Configure Environment Files
 ```bash
-# 1. Clone Repository
 git clone https://github.com/mayurii-26/DiagnoAssist_Gnani_AI_Challenge.git
 cd DiagnoAssist_Gnani_AI_Challenge
 
-# 2. Setup Backend
-cd backend
-python -m venv venv
-.\venv\Scripts\Activate.ps1    # On Windows (or 'source venv/bin/activate' on Linux/macOS)
-pip install -r requirements.txt
-cp .env.example .env          # Configure your credentials
+# Backend env
+cp backend/.env.example backend/.env
 
-# 3. Setup Frontend
-cd ../frontend
-npm install                   # Configure frontend/.env.local
+# Frontend env
+cp frontend/.env.example frontend/.env.local
 ```
+Fill in your Supabase, OpenAI, and Gnani AI keys in `backend/.env` and `frontend/.env.local`.
 
-### Database Migrations
-Execute the migrations in `supabase/migrations/` sequentially in your Supabase SQL Editor:
-`20261105_phase1_consultation.sql` $\rightarrow$ `20261105_phase3_transcriptions.sql` $\rightarrow$ `20261105_phase4_clinical_reports.sql` $\rightarrow$ `20261106_clinical_translations.sql` $\rightarrow$ `20261106_fix_auth_signup.sql` $\rightarrow$ `20261106_production_emr_schema.sql`.
-
----
-
-## 12. Environment Variables
-
-### Backend (`backend/.env`)
-```env
-SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_SERVICE_KEY=your-supabase-service-role-key-here
-GNANI_API_KEY=your-gnani-api-key-here
-GNANI_STT_URL=wss://api.vachana.ai/stt/v3/stream
-GNANI_MODEL=prisma-v3.0
-GNANI_TRANSLATE_URL=https://api.vachana.ai/api/v1/translate
-GNANI_TTS_URL=https://api.vachana.ai/api/v1/tts/inference
-
-# Optional Cloud LLMs (Falls back to built-in clinical NLP if omitted)
-GEMINI_API_KEY=your-gemini-api-key
-GROQ_API_KEY=your-groq-api-key
-OPENAI_API_KEY=your-openai-api-key
-```
-
-### Frontend (`frontend/.env.local`)
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key-here
-```
-
----
-
-## 13. Running the Application
-
+### 2. Backend Setup & Run (Port `8000`)
 ```bash
-# Terminal 1: FastAPI Backend
 cd backend
-python -m uvicorn main:app --reload --port 8000
+python -m venv .venv
 
-# Terminal 2: Next.js Frontend
+# Windows (PowerShell)
+.\.venv\Scripts\Activate.ps1
+# Linux / macOS
+# source .venv/bin/activate
+
+pip install -r requirements.txt
+python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+*(Windows users can also use `run_backend.bat` at the repo root.)*
+
+### 3. Frontend Setup & Run (Port `3000`)
+```bash
 cd frontend
+npm install
 npm run dev
 ```
+*(Windows users can also use `run_frontend.bat` at the repo root.)*
 
-- **Web App**: `http://localhost:3000`
-- **Patient Dashboard**: `http://localhost:3000/patient/dashboard`
+### Local URLs
+- **Web App (Login)**: `http://localhost:3000/login`
 - **Doctor Dashboard**: `http://localhost:3000/doctor/dashboard`
-- **Backend API Docs**: `http://localhost:8000/docs`
+- **Backend Health**: `http://localhost:8000/` & `http://localhost:8000/health`
+- **Backend Swagger Docs**: `http://localhost:8000/docs`
+- **Production Frontend**: **https://aarogyanote.vercel.app**
+
+---
+
+## 12. Docker Deployment
+
+The repository includes `docker-compose.yml`, `backend/Dockerfile`, and `frontend/Dockerfile` with zero-key startup defaults for local container evaluation:
+
+```bash
+# Copy root environment template if overriding defaults
+cp .env.example .env
+
+# Build and start both backend (8000) and frontend (3000)
+docker compose up --build
+```
+
+Services exposed:
+- `wisperflow-backend` → `http://localhost:8000`
+- `wisperflow-frontend` → `http://localhost:3000`
+
+---
+
+## 13. Verification & Testing
+
+### Frontend TypeScript & Build Verification
+```bash
+cd frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+### Backend Syntax & Unit / Integration Verification
+```bash
+# Python syntax check across all backend modules
+python -m py_compile backend/main.py backend/auth.py backend/config.py backend/clinical_ai.py backend/openai_stt.py backend/services/multilingual_service.py
+
+# Security, clinical AI, multilingual, and schema tests (requires pytest)
+pytest tests/test_backend_security.py tests/test_database_schema.py tests/test_multilingual_service.py
+python tests/test_clinical_ai.py
+python tests/test_backend_multilingual_api.py
+python tests/generate_and_verify_emr_pdf.py
+```
+
+*(Note: `tests/test_auth_email_flows.mjs` and `tests/test_patient_navigation.mjs` include assertions written for an earlier dual doctor/patient portal routing phase before `/patient/*` was consolidated into the doctor-first clinic portal.)*
 
 ---
 
 ## 14. Project Directory Structure
 
-```
-DiagnoAssist_Gnani_AI_Challenge/
-├── README.md                                  # Complete Project Documentation
-├── SOLUTION_PITCH.md                          # 1-Page Competition Solution Pitch
-├── SPEECH_TO_TEXT_SETUP.md                    # Gnani Prisma STT Guide
-├── test_speech.wav                            # Sample clinical voice audio for tests
+```text
+WisprFlow_AarogyaNote/
+├── .env.example                              # Root Docker/full-stack environment template
+├── docker-compose.yml                        # Multi-container backend + frontend orchestration
+├── EMAIL_SETUP_GUIDE.md                      # Custom SMTP & Supabase email verification setup
+├── README.md                                 # Project documentation (this file)
+├── SOLUTION_PITCH.md                         # Solution pitch summary
+├── SPEECH_TO_TEXT_SETUP.md                   # Speech-to-text guide
+├── run_backend.bat                           # Windows backend launcher script
+├── run_frontend.bat                          # Windows frontend launcher script
+├── test_speech.wav                           # Sample clinical audio file for tests
 │
-├── backend/                                   # FastAPI Backend Application Server
-│   ├── clinical_ai.py                         # Clinical NLP, SOAP synthesis & ICD-10 coding
-│   ├── main.py                                # REST API endpoints & WebSocket proxy
-│   ├── requirements.txt                       # Python dependencies
+├── backend/
+│   ├── Dockerfile                            # Python 3.11 FastAPI container image
+│   ├── .env.example                          # Backend environment variable template
+│   ├── requirements.txt                      # Python dependencies
+│   ├── auth.py                               # Supabase JWT / JWKS / WebSocket auth & demo token
+│   ├── clinical_ai.py                        # Hybrid Cloud LLM + deterministic ICD-10 NLP engine
+│   ├── config.py                             # Pydantic v2 centralized Settings
+│   ├── main.py                               # FastAPI REST endpoints & /ws/transcribe handler
+│   ├── openai_stt.py                         # OpenAI Whisper-1 STT + GPT Doctor/Patient diarization
 │   └── services/
-│       └── multilingual_service.py            # Gnani Vachana translation & Timbre TTS service
+│       └── multilingual_service.py           # Gnani Vachana translation & Timbre TTS client
 │
-├── frontend/                                  # Next.js 16 App Router Frontend
-│   ├── src/
-│   │   ├── app/                               # Patient & Doctor dashboard routes
-│   │   ├── components/                        # VideoPanel, EMR Modal, Voice Chatbot, Printable EMR
-│   │   ├── hooks/                             # useGnaniVoice, useDoctorPresence
-│   │   └── lib/                               # consultationService, supabase client
-│   └── package.json
+├── frontend/
+│   ├── Dockerfile                            # Node 20 Alpine multi-stage Next.js container
+│   ├── .env.example                          # Frontend environment variable template
+│   ├── next.config.ts                        # Next.js config (/ -> /login redirect)
+│   ├── package.json                          # Next.js 16.1.6 / React 19.2.3 dependencies
+│   └── src/
+│       ├── middleware.ts                     # Auth guard, demo cookie check, /patient/* redirect
+│       ├── app/                              # App Router pages (/login, /signup, /auth/*, /doctor/*)
+│       ├── components/                       # ClinicalReportModal, MultilingualChatbot, VideoPanel, VoicePanel, PrintableEMRDocument, etc.
+│       ├── hooks/                            # useGnaniVoice, useDoctorPresence
+│       └── lib/                              # apiConfig, authErrors, authCallbackHelper, consultationService, navigationConfig, supabase
 │
-├── supabase/migrations/                       # Database migrations & RLS policies
-└── tests/                                     # Verification scripts (Gnani STT, Translation, EMR PDF)
+├── supabase/
+│   ├── SETUP_GUIDE.md                        # Fresh Supabase provisioning & verification guide
+│   └── migrations/
+│       ├── 0000_base_schema.sql              # Consolidated 12-table schema, triggers & RLS
+│       ├── 20261105_* / 20261106_*           # Historical phase migrations (idempotent)
+│       ├── 20261129_fix_is_doctor_and_patients.sql
+│       ├── 20261129_fix_user_profiles_rls.sql
+│       └── 20261130_fix_service_role_grants.sql
+│
+└── tests/                                    # Backend security, Clinical AI, STT, multilingual, PDF & UI tests
 ```
 
 ---
 
-## 15. Verification & Testing Suite
+## 15. Additional Documentation & Guides
 
-```bash
-# 1. Gnani Prisma STT Live Audio Test
-python tests/test_gnani_real_speech.py
-
-# 2. 10-Language Translation & Concurrency Test
-python tests/test_backend_multilingual_api.py
-
-# 3. Clinical AI & ICD-10 Extraction Test
-python tests/test_clinical_ai.py
-
-# 4. EMR PDF Generation & Print Verification
-python tests/generate_and_verify_emr_pdf.py
-```
+- **Live Web App**: [https://aarogyanote.vercel.app](https://aarogyanote.vercel.app)
+- **Demo Video**: [Google Drive Walkthrough](https://drive.google.com/file/d/1d9ScgVPz0IyZUK0V31AfuKWHn2BcbPdX/view?usp=sharing)
+- **Supabase Database Setup**: [supabase/SETUP_GUIDE.md](supabase/SETUP_GUIDE.md)
+- **Production Email & Custom SMTP Setup**: [EMAIL_SETUP_GUIDE.md](EMAIL_SETUP_GUIDE.md)
+- **Speech-to-Text Reference**: [SPEECH_TO_TEXT_SETUP.md](SPEECH_TO_TEXT_SETUP.md)
 
 ---
 
-## 16. Future Scope
-
-1. **Live Bidirectional Voice Translation**: Simultaneous translated voice synthesis during active calls.
-2. **Ayushman Bharat (ABDM) Integration**: Linking with ABHA IDs to publish records to India's unified health network.
-3. **Offline-First PWA for Rural Clinics**: Enabling ASHA workers to record consultations offline and sync when connected.
-4. **IoT Vitals Ingestion**: Bluetooth pulse oximeters, ECG, and BP monitors feeding directly into EMR vitals.
-5. **Multi-Party Telehealth**: Supporting multi-specialist clinical conferences.
-
----
-
-## 17. Demo Video
-
-https://drive.google.com/file/d/1d9ScgVPz0IyZUK0V31AfuKWHn2BcbPdX/view?usp=sharing
-
-## 18. Contributors & Team Contributions
-
-The project was developed collaboratively for the **Gnani AI Challenge**, with both team members contributing to the core Gnani AI integration, multilingual capabilities, and consultation workflow.
-
-### 1. Mayuri Agrawal ([@mayurii-26](https://github.com/mayurii-26))
-- Contributed equally to the integration of *Gnani AI Prisma through the Vachana streaming Speech-to-Text API* for real-time consultation transcription.
-- Implemented the *multilingual chatbot feature*, enabling patients to interact with the chatbot in multiple supported languages.
-- Worked on multilingual AI processing, including making consultation transcripts and clinical reports accessible in different languages.
-- Contributed to the video consultation workflow, including WebRTC signaling, audio/video streaming, and real-time communication.
-- Worked on live transcription synchronization, speaker identification, structured EMR generation, and clinical report integration.
-
-### 2. Chinmay Ghag ([@chinmay56](https://github.com/chinmay56))
-- Contributed equally to the integration of *Gnani AI Prisma through the Vachana streaming Speech-to-Text API* for real-time consultation transcription.
-- Developed the *AI-powered chatbot*, implementing its core conversational functionality for patient interaction.
-- Worked on AI-powered clinical report generation, structured medical information extraction, and EMR processing.
-- Contributed to multilingual model integration and clinical report translation.
-- Worked on automatic voice diarization, patient selection, consultation history persistence, and improvements to the video consultation pipeline.
-- Prepared comprehensive project documentation and the solution pitch.
-
-### Shared Contributions
-Both members collaboratively contributed to Gnani AI integration, multilingual AI capabilities, real-time consultation transcription, testing, debugging, and improving the overall patient-doctor experience.
-
----
-
-## 18. Acknowledgements
-
-- **Gnani AI**: For voice and speech technologies across Indian languages (**Prisma STT v3**, **Vachana Translation**, and **Timbre TTS**).
-- **Supabase**: For PostgreSQL database infrastructure, authentication, and low-latency Realtime Channels.
-- **World Health Organization (WHO)**: For standardized ICD-10 clinical diagnostic coding standards.
+### Acknowledgements
+- **OpenAI** — Whisper-1 speech recognition, GPT speaker diarization, and structured clinical reasoning.
+- **Supabase** — PostgreSQL with Row Level Security (RLS), authentication, and Realtime signaling.
+- **World Health Organization (WHO)** — Standardized ICD-10 clinical diagnostic classification.
