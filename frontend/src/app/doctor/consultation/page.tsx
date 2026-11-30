@@ -558,14 +558,18 @@ function ConsultationContent() {
                             {voiceState === "done" && `Transcript ready · Recorded ${formatDuration(recordingSecs)}`}
                             {voiceState === "error" && (
                                 <span style={{ color: "#DC2626" }}>
-                                    ⚠️ {sttError || "API Key missing: OPENAI_API_KEY is not configured"}
+                                    ⚠️ {sttError || "Recording stopped"}
                                 </span>
                             )}
                         </div>
 
                         {voiceState === "error" && (
                             <div style={{ marginTop: "10px", padding: "8px 14px", borderRadius: "8px", background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#DC2626", fontSize: "0.85rem", textAlign: "center" }}>
-                                <strong>Key Not Set:</strong> {sttError || "OPENAI_API_KEY is missing in environment."} You can type or paste the consultation dialogue directly below.
+                                {sttError?.toLowerCase().includes("key") ? (
+                                    <><strong>Key Missing:</strong> {sttError} You can type or paste the consultation dialogue directly below.</>
+                                ) : (
+                                    <>⚠️ {sttError || "Speech transcription issue. You can type or paste the consultation dialogue directly below."}</>
+                                )}
                             </div>
                         )}
 

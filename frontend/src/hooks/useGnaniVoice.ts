@@ -134,7 +134,7 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
                         stopListening();
                     } else if (data.type === "error") {
                         receivedServerError = true;
-                        const msg = data.message || "Key not set: OPENAI_API_KEY is not configured in backend environment.";
+                        const msg = data.message || "Speech transcription failed";
                         setError(msg);
                         if (options.onError) options.onError(msg);
                         stopListening();
@@ -146,7 +146,7 @@ export function useGnaniVoice(options: UseGnaniVoiceOptions = {}) {
 
             ws.onerror = () => {
                 if (!receivedServerError) {
-                    const msg = "Key missing: OPENAI_API_KEY is not configured in environment (or speech backend offline).";
+                    const msg = "Speech backend connection error. Ensure backend server is reachable.";
                     setError(msg);
                     if (options.onError) options.onError(msg);
                 }
