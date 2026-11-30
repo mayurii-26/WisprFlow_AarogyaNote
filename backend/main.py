@@ -190,6 +190,17 @@ class LoginResponse(BaseModel):
 
 
 # ---------- Routes ----------
+@app.get("/")
+def root():
+    return {
+        "service": "AarogyaNote Backend API",
+        "status": "healthy",
+        "version": "1.0.0",
+        "docs_url": "/docs",
+        "health_url": "/health",
+    }
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
